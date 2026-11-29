@@ -3,27 +3,14 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
-// NeteaseCloudMusicApi 的 util/request.js 在**模块加载时**就 readFileSync(tmpdir/anonymous_token)，
-// 而这个文件通常由它的 app.js/main.js 创建。我们直接 require('.../server')，加载顺序不保证，
-// 打包后第一次运行时该文件不存在 → 主进程抛 ENOENT（便携版直接弹框退出）。
-// 所以先把它补上，再加载 API。
-// 关键：系统 %TEMP% 在部分环境下不可写（EPERM），而 API 又必须在那儿读写这个文件。
-// 所以把临时目录整体指到用户目录下的可写位置，再补出 anonymous_token。
-const { app } = require('electron')
-let apiTmpDir
+// 临时目录与 anonymous_token 已在 background.js 的最前面钉死（那里早于任何 require）。
+// 这里再补一层兜底：若入口被其他地方直接引用，至少保证文件存在。
 try {
-  apiTmpDir = path.join(app.getPath('userData'), 'api-tmp')
-} catch {
-  apiTmpDir = path.join(os.tmpdir(), 'electron-music-api')
-}
-try {
-  fs.mkdirSync(apiTmpDir, { recursive: true })
-  process.env.TEMP = apiTmpDir
-  process.env.TMP = apiTmpDir
-  const anonymousTokenPath = path.join(apiTmpDir, 'anonymous_token')
-  if (!fs.existsSync(anonymousTokenPath)) fs.writeFileSync(anonymousTokenPath, '', 'utf-8')
+  const tmp = process.env.TEMP || os.tmpdir()
+  const token = path.join(tmp, 'anonymous_token')
+  if (!fs.existsSync(token)) fs.writeFileSync(token, '', 'utf-8')
 } catch (err) {
-  console.warn('[Netease API] 临时目录准备失败:', err.message)
+  console.warn('[Netease API] anonymous_token 兜底创建失败:', err.message)
 }
 
 const server = require('NeteaseCloudMusicApi/server')

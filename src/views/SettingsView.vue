@@ -57,6 +57,10 @@ const panelsRef = ref(null)
 let observer = null
 
 const version = computed(() => pkg.version)
+const devPlatform = computed(() => {
+  const p = navigator.userAgentData?.platform || navigator.platform || ''
+  return p.replace(/^Win/, 'Windows ')
+})
 const historyCount = computed(() => history.items.length)
 
 const storageSize = computed(() => {
@@ -82,23 +86,156 @@ function commit(patch, message) {
   if (message) ui.toast(message)
 }
 
-// 隐藏开关：在「关于」的 logo / 版本行上连点五次
-const secretClicks = ref(0)
-let secretTimer = 0
+// 开发者模式：关于页底部 ELECTRON 标连点 7 次切换（持久化，重启后保留，和安卓连点开发者选项一样）
+const devClicks = ref(0)
+let devTimer = 0
 
-function tapSecret() {
-  if (settings.p3rUnlocked) return
-  secretClicks.value += 1
-  clearTimeout(secretTimer)
-  if (secretClicks.value >= 5) {
-    secretClicks.value = 0
-    settings.update({ p3rUnlocked: true })
-    ui.toast('隐藏菜单已解锁')
+function tapDevEntry() {
+  devClicks.value += 1
+  clearTimeout(devTimer)
+  if (devClicks.value >= 7) {
+    devClicks.value = 0
+    const next = !settings.devUnlocked
+    settings.update({ devUnlocked: next })
+    ui.toast(next ? '开发者模式已开启' : '开发者模式已关闭')
+    if (next) {
+      setTimeout(() => {
+        document.querySelector('.dev-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 120)
+    }
     return
   }
-  secretTimer = setTimeout(() => {
-    secretClicks.value = 0
-  }, 900)
+  // 只有连点到 3 次以上才给一点暗示，避免误触
+  if (devClicks.value === 4) ui.toast(`再点 ${7 - devClicks.value} 次进入开发者模式`)
+  devTimer = setTimeout(() => {
+    devClicks.value = 0
+  }, 1600)
+}
+
+// 日志 / 数据目录
+async function openLog() {
+  const res = await api.devOpenLog()
+  if (res?.ok) ui.toast('已打开日志文件')
+  else ui.toast(res?.error || '打开日志失败')
+}
+
+async function openDataDir() {
+  const res = await api.devOpenDataDir?.()
+  if (res?.ok) ui.toast('已打开数据目录')
+  else ui.toast(res?.error || '打开数据目录失败')
+}
+
+const logText = ref('')
+const logOpen = ref(false)
+async function toggleLogView() {
+  logOpen.value = !logOpen.value
+  if (!logOpen.value) return
+  const res = await api.devLogTail?.()
+  logText.value = res?.ok ? res.text || '（日志为空）' : '（读取失败或无日志）'
+}
+
+// 检查更新：GitHub releases
+const updateState = ref({ status: 'idle', latest: '', url: '', note: '' })
+async function checkUpdate() {
+  updateState.value = { status: 'checking', latest: '', url: '', note: '' }
+  try {
+    const res = await fetch('https://api.github.com/repos/Cudny10D/Electron_Music/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json' }
+    })
+    if (!res.ok) throw new Error('HTTP ' + res.status)
+    const data = await res.json()
+    const latest = String(data.tag_name || '').replace(/^v/i, '')
+    const url = data.html_url || 'https://github.com/Cudny10D/Electron_Music/releases'
+    const note = (data.name || data.tag_name || '').trim()
+    const newer = compareVersion(latest, version.value) > 0
+    updateState.value = { status: newer ? 'newer' : 'current', latest, url, note }
+    if (!newer) ui.toast('已是最新版本')
+  } catch (err) {
+    updateState.value = { status: 'error', latest: '', url: '', note: String(err.message || err) }
+  }
+}
+
+function compareVersion(a, b) {
+  const pa = String(a).split(/[.\-]/).map((n) => parseInt(n, 10) || 0)
+  const pb = String(b).split(/[.\-]/).map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const d = (pa[i] || 0) - (pb[i] || 0)
+    if (d) return d
+  }
+  return 0
+}
+
+function openReleasePage(url) {
+  if (!url) return
+  if (api.openExternal) api.openExternal(url)
+  else window.open(url, '_blank')
+}
+
+function resetDevConfig() {
+  settings.update({
+    p3rCutMs: 3400,
+    p3rWordFadeMs: 1200,
+    p3rMenuScale: 1,
+    p3rIntroRate: 2,
+    disableVideoBg: false,
+    limbusCharMs: 100,
+    limbusShowDisc: true
+  })
+  ui.toast('已恢复彩蛋默认参数')
+}
+
+// 快捷键录制
+const SHORTCUT_ACTIONS = [
+  ['playPause', '播放 / 暂停'],
+  ['prev', '上一首'],
+  ['next', '下一首'],
+  ['volumeUp', '音量 +'],
+  ['volumeDown', '音量 -'],
+  ['forward', '快进 3s'],
+  ['back', '后退 3s']
+]
+const recording = ref('')
+
+function prettyAccel(acc) {
+  return String(acc || '未设置')
+    .replace(/CommandOrControl/gi, 'Ctrl')
+    .replace(/\+/g, ' + ')
+}
+
+function onRecordKey(ev) {
+  if (!recording.value) return
+  ev.preventDefault()
+  const parts = []
+  if (ev.ctrlKey || ev.metaKey) parts.push('CommandOrControl')
+  if (ev.altKey) parts.push('Alt')
+  if (ev.shiftKey) parts.push('Shift')
+  const key = ev.key
+  if (!key || ['Control', 'Alt', 'Shift', 'Meta'].includes(key)) return
+  const named = { ' ': 'Space', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' }
+  const main = named[key] || (key.length === 1 ? key.toUpperCase() : key)
+  parts.push(main)
+  const acc = parts.join('+')
+  const map = { ...settings.shortcutMap, [recording.value]: acc }
+  settings.update({ shortcutMap: map })
+  api.registerShortcuts?.()
+  recording.value = ''
+  ui.toast('快捷键已更新为 ' + prettyAccel(acc))
+}
+
+function resetShortcuts() {
+  settings.update({
+    shortcutMap: {
+      playPause: 'CommandOrControl+Alt+P',
+      prev: 'CommandOrControl+Alt+Left',
+      next: 'CommandOrControl+Alt+Right',
+      volumeUp: 'CommandOrControl+Alt+Up',
+      volumeDown: 'CommandOrControl+Alt+Down',
+      forward: 'CommandOrControl+Alt+]',
+      back: 'CommandOrControl+Alt+['
+    }
+  })
+  api.registerShortcuts?.()
+  ui.toast('快捷键已恢复默认')
 }
 
 function pickAccent(value) {
@@ -240,7 +377,7 @@ onBeforeUnmount(() => observer?.disconnect())
 <template>
   <div class="settings">
     <header class="settings__head">
-      <div>
+      <div class="settings__brand">
         <h1 class="settings__title hb-display">设置</h1>
         <div class="settings__sub hb-mono">ELECTRON MUSIC / PREFERENCES · v{{ version }}</div>
       </div>
@@ -399,25 +536,6 @@ onBeforeUnmount(() => observer?.disconnect())
                 <button :class="{ 'is-active': !settings.lowPerformance }" @click="commit({ lowPerformance: false })">关闭</button>
                 <button :class="{ 'is-active': settings.lowPerformance }" @click="commit({ lowPerformance: true })">开启</button>
               </div>
-            </div>
-          </div>
-
-          <div class="row">
-            <div class="row__label">
-              界面缩放
-              <span class="row__note">影响整个窗口的显示比例</span>
-            </div>
-            <div class="row__control">
-              <input
-                class="range"
-                type="range"
-                min="80"
-                max="120"
-                step="5"
-                :value="settings.uiScale"
-                @input="settings.update({ uiScale: Number($event.target.value) })"
-              />
-              <span class="range__value hb-mono">{{ settings.uiScale }}%</span>
             </div>
           </div>
 
@@ -682,21 +800,33 @@ onBeforeUnmount(() => observer?.disconnect())
 
           <div class="keys">
             <div
-              v-for="key in [
-                ['播放 / 暂停', 'Ctrl + Alt + P'],
-                ['上一首', 'Ctrl + Alt + ←'],
-                ['下一首', 'Ctrl + Alt + →'],
-                ['音量 ±', 'Ctrl + Alt + ↑ / ↓'],
-                ['快进 / 后退 3s', 'Ctrl + Alt + ] / ['],
-                ['窗口内播放 / 暂停', 'Space'],
-                ['返回上一页', 'Alt + ←']
-              ]"
-              :key="key[0]"
+              v-for="item in SHORTCUT_ACTIONS"
+              :key="item[0]"
               class="keys__row"
             >
-              <span class="keys__name">{{ key[0] }}</span>
-              <span class="keys__combo hb-mono">{{ key[1] }}</span>
+              <span class="keys__name">{{ item[1] }}</span>
+              <button
+                class="keys__combo hb-mono keys__record"
+                :class="{ 'is-recording': recording === item[0] }"
+                @click="recording = recording === item[0] ? '' : item[0]; $event.target.blur()"
+                @keydown="onRecordKey"
+              >
+                {{ recording === item[0] ? '按下组合键…' : prettyAccel(settings.shortcutMap[item[0]]) }}
+              </button>
             </div>
+            <div class="keys__row">
+              <span class="keys__name">窗口内播放 / 暂停</span>
+              <span class="keys__combo hb-mono">Space</span>
+            </div>
+            <div class="keys__row">
+              <span class="keys__name">返回上一页</span>
+              <span class="keys__combo hb-mono">Alt + ←</span>
+            </div>
+          </div>
+
+          <div class="keys__foot">
+            <span class="row__note">点右侧组合键后直接按下新的按键即可；组合键需含 Ctrl 或 Alt</span>
+            <button class="ghost-btn hb-mono" type="button" @click="resetShortcuts">RESET</button>
           </div>
         </section>
 
@@ -718,6 +848,23 @@ onBeforeUnmount(() => observer?.disconnect())
           </div>
 
           <div class="row">
+            <div class="row__label">
+              检查更新
+              <span class="row__note">从 GitHub Releases 获取最新版本 · 当前 {{ version }}</span>
+            </div>
+            <div class="row__control dev-update">
+              <template v-if="updateState.status === 'newer'">
+                <span class="hb-mono dev-update__new">{{ updateState.latest }}</span>
+                <button class="ghost-btn hb-mono" @click="openReleasePage(updateState.url)">前往下载</button>
+              </template>
+              <span v-else-if="updateState.status === 'current'" class="hb-mono">已是最新</span>
+              <span v-else-if="updateState.status === 'checking'" class="hb-mono">检查中…</span>
+              <span v-else-if="updateState.status === 'error'" class="hb-mono">检查失败</span>
+              <button class="ghost-btn hb-mono" @click="checkUpdate">检查</button>
+            </div>
+          </div>
+
+          <div class="row">
             <div class="row__label">关闭窗口时</div>
             <div class="row__control">
               <div class="seg">
@@ -731,47 +878,211 @@ onBeforeUnmount(() => observer?.disconnect())
             </div>
           </div>
 
-          <!-- 连点五次 logo 解锁的隐藏项 -->
+          <!-- 开发者面板（关于页底部 ELECTRON 标连点 7 次解锁，持久化） -->
           <Transition name="secret">
-            <div v-if="settings.p3rUnlocked" class="secret-rows">
-              <div class="row row--secret">
-                <div class="row__label">
-                  P3R 彩蛋播放器
-                  <span class="row__sub hb-mono">SECRET · 默认彩蛋 · 强制每首歌使用</span>
+            <div v-if="settings.devUnlocked" class="dev-panel">
+              <div class="dev-warn hb-mono">
+                ⚠ 警告：仅供开发使用，请勿在不熟悉的情况下修改！
+              </div>
+
+              <div class="dev-head">
+                <span class="dev-head__title">开发者面板</span>
+                <div class="dev-head__actions">
+                  <button class="ghost-btn hb-mono" @click="settings.update({ devUnlocked: false })">关闭开发者模式</button>
                 </div>
-                <div class="row__control">
-                  <div class="seg">
-                    <button :class="{ 'is-active': settings.forceP3r }" @click="commit({ forceP3r: true })">开</button>
-                    <button :class="{ 'is-active': !settings.forceP3r }" @click="commit({ forceP3r: false })">关</button>
+              </div>
+
+              <!-- 常规 -->
+              <div class="dev-group">
+                <div class="dev-group__cap hb-mono">01 / GENERAL · 常规</div>
+
+                <div class="row">
+                  <div class="row__label">
+                    查看日志
+                    <span class="row__note">主进程启动日志与异常栈（crash.log）</span>
+                  </div>
+                  <div class="row__control">
+                    <button class="ghost-btn hb-mono" @click="toggleLogView">{{ logOpen ? '收起' : '查看' }}</button>
+                    <button class="ghost-btn hb-mono" @click="openLog">打开文件</button>
+                  </div>
+                </div>
+                <pre v-if="logOpen" class="dev-log hb-mono">{{ logText }}</pre>
+
+                <div class="row">
+                  <div class="row__label">
+                    数据目录
+                    <span class="row__note">账号 / 设置 / 日志都在这里</span>
+                  </div>
+                  <div class="row__control">
+                    <button class="ghost-btn hb-mono" @click="openDataDir">打开</button>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    检查更新
+                    <span class="row__note">来自 GitHub Releases · 当前 {{ version }}</span>
+                  </div>
+                  <div class="row__control dev-update">
+                    <span v-if="updateState.status === 'checking'" class="hb-mono">检查中…</span>
+                    <template v-else-if="updateState.status === 'newer'">
+                      <span class="hb-mono dev-update__new">有新版本 {{ updateState.latest }}</span>
+                      <button class="ghost-btn hb-mono" @click="openReleasePage(updateState.url)">前往下载</button>
+                    </template>
+                    <span v-else-if="updateState.status === 'current'" class="hb-mono">已是最新</span>
+                    <span v-else-if="updateState.status === 'error'" class="hb-mono">检查失败：{{ updateState.note }}</span>
+                    <button class="ghost-btn hb-mono" @click="checkUpdate">检查</button>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    视频背景
+                    <span class="row__note">关闭后不播 intro / loop，省性能（P3R 皮肤）</span>
+                  </div>
+                  <div class="row__control">
+                    <div class="seg">
+                      <button :class="{ 'is-active': !settings.disableVideoBg }" @click="commit({ disableVideoBg: false })">开</button>
+                      <button :class="{ 'is-active': settings.disableVideoBg }" @click="commit({ disableVideoBg: true })">关</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    低性能模式
+                    <span class="row__note">等同外观里的开关，排查性能问题时方便</span>
+                  </div>
+                  <div class="row__control">
+                    <div class="seg">
+                      <button :class="{ 'is-active': !settings.lowPerformance }" @click="commit({ lowPerformance: false })">关</button>
+                      <button :class="{ 'is-active': settings.lowPerformance }" @click="commit({ lowPerformance: true })">开</button>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div class="row row--secret">
-                <div class="row__label">
-                  Mili 彩蛋播放器
-                  <span class="row__sub hb-mono">SECRET · 与 P3R 同开时仅 Mili 的歌生效</span>
-                </div>
-                <div class="row__control">
-                  <div class="seg">
-                    <button :class="{ 'is-active': settings.forceMili }" @click="commit({ forceMili: true })">开</button>
-                    <button :class="{ 'is-active': !settings.forceMili }" @click="commit({ forceMili: false })">关</button>
+              <!-- P3R -->
+              <div class="dev-group">
+                <div class="dev-group__cap hb-mono">02 / P3R PAUSE MENU · P3R 暂停面板</div>
+
+                <div class="row">
+                  <div class="row__label">
+                    P3R 彩蛋播放器
+                    <span class="row__note">强制所有歌曲使用 P3R 皮肤</span>
                   </div>
+                  <div class="row__control">
+                    <div class="seg">
+                      <button :class="{ 'is-active': settings.forceP3r }" @click="commit({ forceP3r: true })">开</button>
+                      <button :class="{ 'is-active': !settings.forceP3r }" @click="commit({ forceP3r: false })">关</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    切场时间
+                    <span class="row__note">intro 播到第几毫秒切到 loop（默认 3400）</span>
+                  </div>
+                  <div class="row__control">
+                    <input class="dev-input hb-mono" type="number" min="600" max="12000" step="100" :value="settings.p3rCutMs" @change="settings.update({ p3rCutMs: Number($event.target.value) })" />
+                    <span class="range__value hb-mono">ms</span>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    巨字淡入时长
+                    <span class="row__note">01 / MAIN 的淡入时长</span>
+                  </div>
+                  <div class="row__control">
+                    <input class="dev-input hb-mono" type="number" min="200" max="4000" step="100" :value="settings.p3rWordFadeMs" @change="settings.update({ p3rWordFadeMs: Number($event.target.value) })" />
+                    <span class="range__value hb-mono">ms</span>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    intro 播放倍速
+                    <span class="row__note">只影响入水镜头的播放速度</span>
+                  </div>
+                  <div class="row__control">
+                    <input class="dev-input hb-mono" type="number" min="1" max="4" step="0.5" :value="settings.p3rIntroRate" @change="settings.update({ p3rIntroRate: Number($event.target.value) })" />
+                    <span class="range__value hb-mono">x</span>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    菜单错位缩放
+                    <span class="row__note">菜单各行旋转 / 位移的整体倍率（1 = 默认）</span>
+                  </div>
+                  <div class="row__control">
+                    <input class="dev-input hb-mono" type="number" min="0.5" max="2" step="0.05" :value="settings.p3rMenuScale" @change="settings.update({ p3rMenuScale: Number($event.target.value) })" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Limbus -->
+              <div class="dev-group">
+                <div class="dev-group__cap hb-mono">03 / LIMBUS · 边狱巴士播报面板</div>
+
+                <div class="row">
+                  <div class="row__label">
+                    边狱巴士彩蛋
+                    <span class="row__note">强制所有歌曲使用 Limbus Company 歌词皮肤</span>
+                  </div>
+                  <div class="row__control">
+                    <div class="seg">
+                      <button :class="{ 'is-active': settings.forceMili }" @click="commit({ forceMili: true })">开</button>
+                      <button :class="{ 'is-active': !settings.forceMili }" @click="commit({ forceMili: false })">关</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    逐字间隔
+                    <span class="row__note">每个字符出现的间隔（默认 100ms）</span>
+                  </div>
+                  <div class="row__control">
+                    <input class="dev-input hb-mono" type="number" min="20" max="400" step="10" :value="settings.limbusCharMs" @change="settings.update({ limbusCharMs: Number($event.target.value) })" />
+                    <span class="range__value hb-mono">ms</span>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    黑胶唱片
+                    <span class="row__note">歌词页左侧的唱片装饰</span>
+                  </div>
+                  <div class="row__control">
+                    <div class="seg">
+                      <button :class="{ 'is-active': settings.limbusShowDisc }" @click="commit({ limbusShowDisc: true })">显示</button>
+                      <button :class="{ 'is-active': !settings.limbusShowDisc }" @click="commit({ limbusShowDisc: false })">隐藏</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dev-foot">
+                <span class="row__note">面板由底部 ELECTRON 标连点 7 次打开；开启状态会保存，重启后保留</span>
+                <div class="dev-head__actions">
+                  <button class="ghost-btn hb-mono" @click="resetDevConfig">恢复彩蛋默认</button>
+                  <button class="ghost-btn hb-mono" @click="resetAll">恢复全部设置</button>
                 </div>
               </div>
             </div>
           </Transition>
 
           <div class="about">
-            <div class="about__name" @click="tapSecret">
+            <div class="about__name" @click="tapDevEntry">
               <span class="about__mark hb-wordmark" role="img" aria-label="Electron Music"></span>
               <span class="about__sub hb-mono">MUSIC</span>
             </div>
-            <div class="about__ver hb-mono" @click="tapSecret">VERSION {{ version }} · DEV BUILD</div>
-            <p class="about__text">
-              网易云音乐桌面客户端。视觉参照 Mass（塞壬唱片播放器）的纸质网格与等宽标签语言，
-              只保留网易云在线功能：推荐、搜索、歌单 / 专辑 / 歌手、播放与歌词、我喜欢的音乐、播放历史与下载。
-            </p>
+            <div class="about__ver hb-mono" @click="tapDevEntry">
+              VERSION {{ version }} · {{ settings.devUnlocked ? 'DEV MODE' : 'STABLE' }}
+            </div>
           </div>
         </section>
       </div>
@@ -992,6 +1303,161 @@ onBeforeUnmount(() => observer?.disconnect())
 .secret-rows {
   display: grid;
   gap: 8px;
+}
+
+.settings__brand {
+  cursor: default;
+  user-select: none;
+}
+
+.dev-panel {
+  display: grid;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.dev-warn {
+  padding: 10px 14px;
+  border-left: 3px solid #c0392b;
+  background: rgba(192, 57, 43, 0.08);
+  color: #a93226;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.dev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+
+  &__title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  &__actions {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.dev-group {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0 12px;
+  border-bottom: 1px dashed var(--line);
+
+  &__cap {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    padding: 6px 0 2px;
+  }
+}
+
+.dev-log {
+  max-height: 260px;
+  overflow: auto;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  background: #14161a;
+  color: #d7dbe0;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dev-update {
+  gap: 8px;
+
+  &__new {
+    color: var(--accent);
+  }
+}
+
+.dev-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+.ghost-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+
+  &:hover {
+    border-color: var(--accent);
+    background: var(--accent-weak);
+  }
+}
+
+.keys__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+
+.keys__record {
+  border: 1px dashed rgba(0, 0, 0, 0.32);
+  background: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  padding: 4px 10px;
+  color: var(--ink);
+  font: inherit;
+  min-width: 168px;
+  text-align: center;
+
+  &:hover {
+    border-color: var(--accent);
+  }
+
+  &.is-recording {
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--accent-weak);
+  }
+}
+
+.dev-panel .dev-input {
+  width: 96px;
+  padding: 7px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.28);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: right;
+  font-weight: 600;
+  appearance: textfield;
+
+  &:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+}
+
+.dev-panel .dev-diag {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
 }
 
   /* 隐藏开关解锁后才出现，用 accent 竖条点一下「这不是普通设置」 */
@@ -1222,13 +1688,15 @@ onBeforeUnmount(() => observer?.disconnect())
     display: flex;
     align-items: center;
     gap: 10px;
-    cursor: default;
+    cursor: pointer;
     user-select: none;
+    width: fit-content;
   }
 
   &__ver {
-    cursor: default;
+    cursor: pointer;
     user-select: none;
+    width: fit-content;
   }
 
   &__mark {

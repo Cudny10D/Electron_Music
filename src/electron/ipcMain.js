@@ -1,4 +1,4 @@
-const { ipcMain, clipboard, dialog, shell } = require('electron')
+const { ipcMain, clipboard, dialog, shell, safeStorage } = require('electron')
 const axios = require('axios')
 const fs = require('fs')
 const path = require('path')
@@ -84,6 +84,34 @@ const DEFAULT_SETTINGS = {
   other: { quitApp: 'minimize', globalShortcuts: true, rememberWindow: true }
 }
 
+// 登录态加解密：Windows 上走 DPAPI，密钥由系统托管，磁盘上的密文离开本机解不开。
+// 没有可用后端时返回 null，渲染层会退回 Web Crypto。
+function secretAvailable() {
+  try {
+    return safeStorage.isEncryptionAvailable()
+  } catch (err) {
+    return false
+  }
+}
+
+ipcMain.handle('secret-encrypt', (_e, plain) => {
+  if (!secretAvailable() || typeof plain !== 'string') return null
+  try {
+    return safeStorage.encryptString(plain).toString('base64')
+  } catch (err) {
+    return null
+  }
+})
+
+ipcMain.handle('secret-decrypt', (_e, payload) => {
+  if (!secretAvailable() || typeof payload !== 'string') return null
+  try {
+    return safeStorage.decryptString(Buffer.from(payload, 'base64'))
+  } catch (err) {
+    return null
+  }
+})
+
 module.exports = function registerIpc(win, app, quitApp, lyric = {}) {
   const settingsStore = new Store({ name: 'settings' })
   const playlistStore = new Store({ name: 'lastPlaylist' })
@@ -128,7 +156,62 @@ module.exports = function registerIpc(win, app, quitApp, lyric = {}) {
 
   ipcMain.on('set-window-title', (e, title) => win.setTitle(title))
 
-  ipcMain.on('register-shortcuts', () => registerShortcuts(win))
+  // 开发者面板用：日志与数据目录
+ipcMain.handle('dev-open-log', async () => {
+  const { app, shell } = require('electron')
+  const candidates = []
+  try {
+    candidates.push(path.join(app.getPath('userData'), 'crash.log'))
+  } catch (_) {}
+  candidates.push(path.join(path.dirname(process.execPath), 'data', 'crash.log'))
+  const file = candidates.find((f) => { try { return fs.existsSync(f) } catch { return false } })
+  if (!file) return { ok: false, error: '还没有日志文件（未发生过异常）' }
+  // 没装默认编辑器就退回用资源管理器定位
+  const opened = await shell.openPath(file)
+  if (opened) {
+    shell.showItemInFolder(file)
+    return { ok: true, path: file, fallback: true }
+  }
+  return { ok: true, path: file }
+})
+
+ipcMain.handle('dev-open-data-dir', async () => {
+  const { app, shell } = require('electron')
+  let dir
+  try {
+    dir = app.getPath('userData')
+  } catch (_) {
+    dir = path.join(path.dirname(process.execPath), 'data')
+  }
+  const err = await shell.openPath(dir)
+  return err ? { ok: false, error: err, path: dir } : { ok: true, path: dir }
+})
+
+ipcMain.handle('dev-log-tail', async () => {
+  const { app } = require('electron')
+  const candidates = []
+  try {
+    candidates.push(path.join(app.getPath('userData'), 'crash.log'))
+  } catch (_) {}
+  candidates.push(path.join(path.dirname(process.execPath), 'data', 'crash.log'))
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue
+      const text = fs.readFileSync(file, 'utf8')
+      return { ok: true, path: file, text: text.slice(-4000) }
+    } catch (_) {}
+  }
+  return { ok: false, text: '' }
+})
+
+ipcMain.handle('open-external', async (_e, url) => {
+  const { shell } = require('electron')
+  if (!/^https?:\/\//i.test(String(url || ''))) return { ok: false }
+  await shell.openExternal(url)
+  return { ok: true }
+})
+
+ipcMain.on('register-shortcuts', () => registerShortcuts(win))
 
   ipcMain.on('app-quit', () => quitApp())
 

@@ -171,7 +171,7 @@ async function doLogout() {
     // 接口失败也照常清本地登录态
   }
   document.cookie = 'MUSIC_U=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'
-  localStorage.removeItem('cookie:MUSIC_U')
+  secretRemove('cookie:MUSIC_U')
   user.reset()
   ui.toast('已退出登录')
   router.push('/')
@@ -257,6 +257,7 @@ onBeforeUnmount(() => {
 
 // 切「我的音乐」内部标签时 name 不变，但高亮项会变，滑块也要跟着重算
 watch(() => route.fullPath, () => nextTick(syncNavBar))
+import { secretRemove } from '../utils/secretStore'
 </script>
 
 <template>

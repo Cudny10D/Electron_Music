@@ -1,12 +1,14 @@
 import { defineStore } from 'pinia'
+import { secretGet, secretSet, secretRemove } from '../utils/secretStore'
 
 /** 账号切换需要一并带走的登录态字段 */
 const COOKIE_KEYS = ['MUSIC_U', 'MUSIC_A_T', 'MUSIC_R_T', 'MUSIC_R_TT', '__csrf', 'NMTID']
 
+// cookie 现在走 secretStore（Electron 下是 DPAPI 加密后的密文落盘）
 function readCookies() {
   const out = {}
   for (const key of COOKIE_KEYS) {
-    const value = localStorage.getItem('cookie:' + key)
+    const value = secretGet('cookie:' + key)
     if (value) out[key] = value
   }
   return out
@@ -22,8 +24,8 @@ function writeCookies(cookies = {}) {
     } catch (err) {
       // file:// 下不可写，localStorage 才是主存储
     }
-    if (value) localStorage.setItem('cookie:' + key, value)
-    else localStorage.removeItem('cookie:' + key)
+    if (value) secretSet('cookie:' + key, value)
+    else secretRemove('cookie:' + key)
   }
 }
 

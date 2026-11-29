@@ -102,7 +102,6 @@ export const useSettingsStore = defineStore('settingsStore', {
     theme: 'auto',
     customBg: '',
     grid: true,
-    uiScale: 100,
     // 低性能：关掉模糊 / 过渡 / 半透明，换取低端设备的流畅度
     lowPerformance: false,
     // 播放
@@ -128,7 +127,29 @@ export const useSettingsStore = defineStore('settingsStore', {
     // 隐藏彩蛋：设置页连点 logo 五次解锁，解锁后所有歌曲都用 P3R 全屏播放器
     p3rUnlocked: false,
     forceP3r: false,
-    forceMili: false
+    forceMili: false,
+    // 开发者面板（设置标题连点 7 次解锁）里的隐藏参数
+    // 开发者面板（关于页底部 ELECTRON 标连点 7 次解锁，持久化，重启不丢）
+    devUnlocked: false,
+    // P3R 暂停面板
+    p3rCutMs: 3400,
+    p3rWordFadeMs: 1200,
+    p3rMenuScale: 1,
+    p3rIntroRate: 2,
+    disableVideoBg: false,
+    // 边狱巴士播报面板
+    limbusCharMs: 100,
+    limbusShowDisc: true,
+    // 自定义快捷键：动作 -> Electron accelerator
+    shortcutMap: {
+      playPause: 'CommandOrControl+Alt+P',
+      prev: 'CommandOrControl+Alt+Left',
+      next: 'CommandOrControl+Alt+Right',
+      volumeUp: 'CommandOrControl+Alt+Up',
+      volumeDown: 'CommandOrControl+Alt+Down',
+      forward: 'CommandOrControl+Alt+]',
+      back: 'CommandOrControl+Alt+['
+    }
   }),
   actions: {
     apply() {
@@ -148,7 +169,6 @@ export const useSettingsStore = defineStore('settingsStore', {
       const app = document.getElementById('app')
       if (app) {
         app.classList.toggle('is-plain', !this.grid)
-        app.style.zoom = String(this.uiScale / 100)
         root.classList.toggle('low-perf', this.lowPerformance)
 
         if (this.customBg) {
@@ -179,7 +199,9 @@ export const useSettingsStore = defineStore('settingsStore', {
         other: {
           quitApp: this.quitApp,
           globalShortcuts: this.globalShortcuts,
-          rememberWindow: this.rememberWindow
+          rememberWindow: this.rememberWindow,
+          // 自定义快捷键：主进程注册时优先用它
+          shortcuts: this.shortcutMap
         }
       })
     },
@@ -206,7 +228,6 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.theme = 'auto'
       this.customBg = ''
       this.grid = true
-      this.uiScale = 100
       this.lowPerformance = false
       this.quality = 'exhigh'
       this.startVolume = 70
@@ -227,6 +248,13 @@ export const useSettingsStore = defineStore('settingsStore', {
       // 「恢复默认」要把两个强制彩蛋关掉，但保留连点解锁状态（彩蛋成就不重置）
       this.forceP3r = false
       this.forceMili = false
+      this.p3rCutMs = 3400
+      this.p3rWordFadeMs = 1200
+      this.p3rMenuScale = 1
+      this.p3rIntroRate = 2
+      this.disableVideoBg = false
+      this.limbusCharMs = 100
+      this.limbusShowDisc = true
       usePlayerStore().quality = this.quality
       this.apply()
       this.syncRemote()
@@ -239,7 +267,6 @@ export const useSettingsStore = defineStore('settingsStore', {
       'theme',
       'customBg',
       'grid',
-      'uiScale',
       'lowPerformance',
       'quality',
       'startVolume',
@@ -259,7 +286,16 @@ export const useSettingsStore = defineStore('settingsStore', {
       'rememberWindow',
       'p3rUnlocked',
       'forceP3r',
-      'forceMili'
+      'forceMili',
+      'devUnlocked',
+      'p3rCutMs',
+      'p3rWordFadeMs',
+      'p3rMenuScale',
+      'p3rIntroRate',
+      'disableVideoBg',
+      'limbusCharMs',
+      'limbusShowDisc',
+      'shortcutMap'
     ]
   }
 })

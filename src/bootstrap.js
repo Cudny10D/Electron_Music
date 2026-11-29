@@ -9,6 +9,7 @@ import { useSearchStore } from './store/searchStore'
 import { useDownloadStore } from './store/downloadStore'
 import { useLocalStore } from './store/localStore'
 import { attachPersist } from './utils/persist'
+import { initSecretStore } from './utils/secretStore'
 import { initPlayerBridge, restoreLast } from './utils/player'
 import { getLikelist, getUserProfile } from './api/user'
 
@@ -20,6 +21,9 @@ export async function bootstrap() {
   const search = useSearchStore(pinia)
   const downloads = useDownloadStore(pinia)
   const local = useLocalStore(pinia)
+
+  // 登录态是密文存储的，必须先解密进内存，后面的 store 才读得到 cookie
+  await initSecretStore()
 
   // 先恢复本地持久化，再让主进程的设置覆盖
   attachPersist(settings)

@@ -11,6 +11,13 @@ contextBridge.exposeInMainWorld('windowApi', {
   setWindowTitle: (title) => ipcRenderer.send('set-window-title', title),
 
   // 设置
+  secretEncrypt: (text) => ipcRenderer.invoke('secret-encrypt', text),
+  secretDecrypt: (payload) => ipcRenderer.invoke('secret-decrypt', payload),
+  registerShortcuts: () => ipcRenderer.send('register-shortcuts'),
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
+  devOpenLog: () => ipcRenderer.invoke('dev-open-log'),
+  devOpenDataDir: () => ipcRenderer.invoke('dev-open-data-dir'),
+  devLogTail: () => ipcRenderer.invoke('dev-log-tail'),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   setSettings: (settings) => ipcRenderer.send('set-settings', settings),
 

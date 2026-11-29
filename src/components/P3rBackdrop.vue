@@ -73,6 +73,7 @@ let fontReady = false
 let num = '01'
 let showT0 = -1
 let shown = 0
+let fadeMs = 1200
 let dirty = true
 let hasFrame = false
 let stopped = false
@@ -190,9 +191,8 @@ function frame(ms) {
     }
   }
   if (showT0 >= 0 && shown < 1) {
-    // 1.2s 二次曲线缓入：前半段几乎看不见，后半段才明显浮现，
-    // 比线性 0.6s 更容易被察觉
-    const t = (ms - showT0) / 1200
+    // 二次曲线缓入：前半段几乎看不见，后半段才明显浮现
+    const t = (ms - showT0) / fadeMs
     const clamped = Math.max(0, Math.min(1, t))
     shown = clamped * clamped
     dirty = true
@@ -278,9 +278,6 @@ function onVisibility() {
 // 没有 duration，seek 会停在黑帧上。
 function start() {
   if (!video) return
-  // 巨字跟着 loop 一起淡入：从这一刻起 0.6s 渐显
-  showT0 = performance.now()
-  shown = 0
   dirty = true
   // 先让解码器真正吐出一帧，再置位；frame() 里还要 currentTime > 0 才会真的上传/回调
   signalReady = true
@@ -302,7 +299,16 @@ function pause() {
   if (video) video.pause()
 }
 
-defineExpose({ start, resume, pause })
+// 巨字的淡入由外层在「intro 撤干净之后」触发，否则淡入大半被遮罩挡住，
+// 撤罩那一瞬间看起来就是“闪一下”。
+function revealWord(ms = 1200) {
+  fadeMs = Math.max(200, Number(ms) || 1200)
+  showT0 = performance.now()
+  shown = 0
+  dirty = true
+}
+
+defineExpose({ start, resume, pause, revealWord })
 
 // 歌在播放列表里的序号变了 → 重画「01 / 02 …」并重新上传纹理
 watch(() => props.index, (v) => {

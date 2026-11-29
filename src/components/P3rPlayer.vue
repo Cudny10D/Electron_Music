@@ -149,6 +149,15 @@ let introStartTs = 0
 let introTimer = 0
 let switchTimer = 0
 let introSwitching = false
+let introFaded = false
+// canvas 是否已经吐过真实帧：没出帧就撤 intro 会闪一帧黑/白
+const bgReady = ref(false)
+let bgWaitTimer = 0
+
+function onBackdropReady() {
+  bgReady.value = true
+  if (!introSwitching && showIntro.value && introFaded) finishIntroSwitch()
+}
 const INTRO_GRACE_MS = 150
 // 入水镜头只取开头这一段：1200ms 素材 + 300ms 溶解 = 从点击进播放器算起约 1.5s
 const INTRO_CUT_MS = 1200
@@ -167,6 +176,14 @@ function scheduleHudEnter(delay = 1000) {
 function startIntro() {
   // 已经播过 intro（或不是第一次进播放器）：没有入场遮罩，同样要把控件亮出来
   if (introPlayed) { playEntrance(); scheduleHudEnter(); return }
+  if (settings.disableVideoBg) {
+    // 开发者面板里关掉视频背景：直接进主界面，不做入水切场
+    introPlayed = true
+    hudVisible.value = false
+    playEntrance(1900)
+    scheduleHudEnter()
+    return
+  }
   introPlayed = true
   introStartTs = performance.now()
   hudVisible.value = false
@@ -181,10 +198,11 @@ function startIntro() {
     const el = introVideo.value
     if (!el) { showIntro.value = false; playEntrance(); return }
     el.currentTime = 0
-    try { el.playbackRate = INTRO_RATE } catch {}
+    try { el.playbackRate = Number(settings.p3rIntroRate) || INTRO_RATE } catch {}
     clearTimeout(introTimer)
-    // 点开 3.5s 切到 loop —— 菜单、控件、背景、01/MAIN 巨字同时就位
-    introTimer = window.setTimeout(() => endIntro(), 3500)
+    // 切场时间可在「设置 → 开发者面板」里调（默认 3.5s）
+    const cutMs = Math.max(600, Number(settings.p3rCutMs) || 3400)
+    introTimer = window.setTimeout(() => endIntro(), cutMs)
     const p = el.play()
     if (p && typeof p.catch === 'function') {
       p.catch(() => { showIntro.value = false; playEntrance() })
@@ -209,18 +227,33 @@ function endIntro() {
   backdrop.value?.start()
   window.removeEventListener('resize', syncIntroFrame)
   introSwitching = true
-  clearTimeout(switchTimer)
-  switchTimer = window.setTimeout(() => finishIntroSwitch(), 900)
+  // 先让 intro 淡出（0.3s），撤罩之后再开始巨字淡入 —— 否则淡入被遮罩吃掉一半，
+  // 撤罩瞬间看起来就是“闪一下”
+  // 先等 canvas 真的出帧，再开始淡出遮罩；否则淡出期间底下是空的
+  const startFade = () => {
+    introFaded = true
+    introFading.value = true
+    clearTimeout(switchTimer)
+    // 0.32s 淡出（与 CSS 一致）+ 一点余量后撤罩
+    switchTimer = window.setTimeout(finishIntroSwitch, 360)
+  }
+  clearTimeout(bgWaitTimer)
+  if (bgReady.value) startFade()
+  else bgWaitTimer = window.setTimeout(startFade, 900)
 }
 
 function finishIntroSwitch() {
   if (!introSwitching) return
   introSwitching = false
+  introFaded = false
   clearTimeout(switchTimer)
+  clearTimeout(bgWaitTimer)
   showIntro.value = false
   introFading.value = false
   // 切换发生在 loop 的首帧上（此时它是暂停的），切完再恢复播放
   backdrop.value?.resume()
+  // 遮罩撤干净后再开始巨字淡入（可在开发者面板里调时长）
+  backdrop.value?.revealWord?.(settings.p3rWordFadeMs || 1200)
   // 不在这里重播 playEntrance：那会再闪一次白，正是切 loop 时“白一下/黑一下”的来源
   // 切换瞬间出控件，并重播一次模糊淡入（此刻 intro 已撤，动画才看得见）
   clearTimeout(hudTimer)
@@ -249,7 +282,9 @@ const TONES = ['#d8faff', '#a9efff', '#7de0fb', '#5ccbf1', '#3fb3df', '#2a97c4',
 // 七项会挤成一团。resize 时重算，正好覆盖「最大化 / 还原」两种状态。
 function calcMenuScale() {
   const width = Math.min(1268, Math.max(845, window.innerWidth * 0.66))
-  return width / 845
+  // 开发者面板里的「菜单错位缩放」按倍率叠加
+  const boost = Math.max(0.5, Math.min(2, Number(settings.p3rMenuScale) || 1))
+  return (width / 845) * boost
 }
 
 // 必须在首次渲染前就按真实窗口算好：如果先给 1 再在 onMounted 改，
@@ -411,7 +446,6 @@ const SETTING_GROUPS = computed(() => [
       ] },
       { key: 'accent', label: 'ACCENT', cn: '主题色', kind: 'color' },
       { key: 'grid', label: 'GRID PAPER', cn: '网格纸', kind: 'toggle' },
-      { key: 'uiScale', label: 'UI SCALE', cn: '界面缩放', kind: 'range', min: 80, max: 150, step: 5, unit: '%' },
       { key: 'lowPerformance', label: 'LOW PERFORMANCE', cn: '低性能模式', kind: 'toggle' },
       { key: 'customBg', label: 'CUSTOM BG', cn: '自定义背景', kind: 'file' }
     ]
@@ -904,21 +938,28 @@ function queueArtists(s) {
     :style="{ backgroundImage: `url(${ASSET_BASE}video/poster.jpg)` }"
     :class="{ 'p3--full': view === 'fullscreen', 'p3--settings': view === 'settings', 'is-entering': entering }"
   >
-    <video
+    <!-- 遮罩单独一层：不透明度由父层控制，视频自身的 animation 影响不到它，
+         这样"淡出 → 撤罩"一定是渐变而不是硬切 -->
+    <div
       v-if="showIntro"
-      ref="introVideo"
-      class="p3__intro"
-      :class="{ 'is-fading': introFading, 'is-ready': introReady }"
-      @loadeddata="introReady = true"
-      @seeked="introReady = true"
-      :src="INTRO_SRC"
-      muted
-      playsinline
-      preload="auto"
-      @ended="endIntro"
-      @error="endIntro"
+      class="p3__intro-layer"
+      :class="{ 'is-fading': introFading }"
       @click="skipIntro"
-    />
+    >
+      <video
+        ref="introVideo"
+        class="p3__intro"
+        :class="{ 'is-ready': introReady }"
+        @loadeddata="introReady = true"
+        @seeked="introReady = true"
+        :src="INTRO_SRC"
+        muted
+        playsinline
+        preload="auto"
+        @ended="endIntro"
+        @error="endIntro"
+      />
+    </div>
     <P3rBackdrop
       ref="backdrop"
       class="p3__bg"
@@ -926,7 +967,7 @@ function queueArtists(s) {
       :index="indexLabel"
       :auto-start="introPlayed"
       :rate="1"
-      @ready="finishIntroSwitch"
+      @ready="onBackdropReady"
     />
 
 
@@ -1499,29 +1540,38 @@ function queueArtists(s) {
 }
 
 /* ---------- 入水 intro ---------- */
+.p3__intro-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  opacity: 1;
+  transition: opacity 0.32s ease-out;
+  background: #0626b0;
+  cursor: pointer;
+
+  /* 淡出由这一层做，视频本身不再改 opacity，避免动画/过渡互相压 */
+  &.is-fading {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .p3__intro {
   opacity: 0;
-  transition: opacity 0.28s ease-out;
+  transition: opacity 0.3s ease-out;
 
   &.is-ready {
     opacity: 1;
-  }
-
-  &.is-fading {
-    opacity: 0;
   }
 }
 
 .p3__intro {
   position: absolute;
   inset: 0;
-  z-index: 70;
   width: 100%;
   height: 100%;
   object-fit: cover;
   background: #0626b0;
-  animation: p3-intro-in 0.28s ease-out both;
-  cursor: pointer;
 }
 
 @keyframes p3-intro-in {

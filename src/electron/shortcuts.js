@@ -1,7 +1,19 @@
 const { globalShortcut, Menu } = require('electron')
 const Store = require('electron-store')
 
-// 全局快捷键统一带 Alt，避免占用系统的 Ctrl+方向键（原版默认绑定过于激进）
+// 默认组合：统一带 Alt，避免占用系统的 Ctrl+方向键。
+// 用户可在「设置 → 快捷键」里改写，改完存在 settings.other.shortcuts 里。
+const ACTIONS = [
+  { key: 'playPause', accelerator: 'CommandOrControl+Alt+P', channel: 'music-playing-control' },
+  { key: 'prev', accelerator: 'CommandOrControl+Alt+Left', channel: 'music-song-control', payload: 'last' },
+  { key: 'next', accelerator: 'CommandOrControl+Alt+Right', channel: 'music-song-control', payload: 'next' },
+  { key: 'volumeUp', accelerator: 'CommandOrControl+Alt+Up', channel: 'music-volume-up' },
+  { key: 'volumeDown', accelerator: 'CommandOrControl+Alt+Down', channel: 'music-volume-down' },
+  { key: 'forward', accelerator: 'CommandOrControl+Alt+]', channel: 'music-process-control', payload: 'forward' },
+  { key: 'back', accelerator: 'CommandOrControl+Alt+[', channel: 'music-process-control', payload: 'back' }
+]
+
+// 兼容旧代码里的名字
 const SHORTCUTS = [
   { accelerator: 'CommandOrControl+Alt+P', channel: 'music-playing-control' },
   { accelerator: 'CommandOrControl+Alt+Left', channel: 'music-song-control', payload: 'last' },
@@ -48,8 +60,14 @@ module.exports = function registerShortcuts(win) {
   }
   if (!enabled) return
 
+  const custom = settings?.other?.shortcuts || {}
+  const list = ACTIONS.map((a) => ({
+    ...a,
+    accelerator: custom[a.key] || a.accelerator
+  }))
+
   const failed = []
-  SHORTCUTS.forEach(({ accelerator, channel, payload }) => {
+  list.forEach(({ accelerator, channel, payload }) => {
     try {
       const ok = globalShortcut.register(accelerator, () => fire(win, channel, payload))
       if (!ok) failed.push({ accelerator, channel, payload })
@@ -73,3 +91,5 @@ module.exports = function registerShortcuts(win) {
     win.webContents.on('before-input-event', fallbackHandler)
   }
 }
+
+module.exports.ACTIONS = ACTIONS

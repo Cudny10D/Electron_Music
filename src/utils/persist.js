@@ -5,7 +5,6 @@ const PATHS = {
     'theme',
     'customBg',
     'grid',
-    'uiScale',
     'lowPerformance',
     'quality',
     'startVolume',

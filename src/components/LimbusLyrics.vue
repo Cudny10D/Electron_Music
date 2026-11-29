@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { usePlayerStore } from '../store/playerStore'
+import { useSettingsStore } from '../store/settingsStore'
 import { useUiStore } from '../store/uiStore'
 import {
   cyclePlayMode,
@@ -27,6 +28,8 @@ const props = defineProps({
 const emit = defineEmits(['toggle-lyric', 'toggle-trans', 'toggle-roma', 'toggle-comment'])
 
 const player = usePlayerStore()
+const settings = useSettingsStore()
+const charStep = computed(() => Math.max(0.02, (Number(settings.limbusCharMs) || 100) / 1000))
 const ui = useUiStore()
 
 // 底部栏的静音键：记住上一次音量，再点恢复
@@ -220,7 +223,7 @@ function pseudo(n) {
 
 function makeChars(text, line, keyPrefix, forceOn = false) {
   return Array.from(String(text || '')).map((char, i) => {
-    const appear = (line?.time ?? 0) - 0.2 + i * 0.1
+    const appear = (line?.time ?? 0) - 0.2 + i * charStep.value
     const r1 = pseudo(i * 7.31 + (line?.time ?? 0) * 13.7 + 1)
     const r2 = pseudo(i * 3.97 + (line?.time ?? 0) * 7.9 + 2)
     const r3 = pseudo(i * 5.13 + (line?.time ?? 0) * 11.3 + 3)
@@ -325,7 +328,7 @@ function onBarClick(event) {
       <div :key="washKey" class="lb__wash" :style="washStyle" />
     </Transition>
 
-    <div class="lb__disc">
+    <div v-if="settings.limbusShowDisc" class="lb__disc">
       <div class="lb__vinyl">
         <div class="lb__label">
           <img v-if="cover" :src="withSize(cover, 500)" alt="" />

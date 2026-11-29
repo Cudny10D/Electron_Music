@@ -6,6 +6,13 @@ const shim = {
   windowClose() {},
   onWindowMaximized() {},
   setWindowTitle() {},
+  secretEncrypt: async () => null,
+  secretDecrypt: async () => null,
+  registerShortcuts() {},
+  openExternal: async (url) => { try { window.open(url, '_blank') } catch (e) {} },
+  devOpenLog: async () => ({ ok: false, error: '仅桌面端支持' }),
+  devOpenDataDir: async () => ({ ok: false }),
+  devLogTail: async () => ({ ok: false, text: '' }),
   getSettings: async () => ({ music: { level: 'exhigh' }, other: { quitApp: 'minimize', globalShortcuts: true } }),
   setSettings() {},
   getLastPlaylist: async () => {
@@ -51,4 +58,26 @@ const shim = {
 }
 
 export const isDesktop = !!native
-export default native || shim
+
+// 主进程的 preload 暴露了 windowApi，但字段可能随版本增删；渲染层若直接调用一个
+// 不存在的成员会抛 TypeError（表现为界面白屏/闪退）。这里用 Proxy 兜底：
+// 调不到的方法返回一个安全的空实现，取不到的属性回落到 shim 的默认值。
+const MISSING = () => undefined
+const base = native || shim
+
+// 注意：contextBridge 暴露的对象是不可配置、只读的，Proxy 的 get 必须原样返回
+// 目标上的值（否则 Chromium 会抛 "read-only and non-configurable data property"），
+// 所以绝不能对已存在的成员做 .bind()。只对「缺失成员」给兜底。
+const api = new Proxy(base, {
+  get(target, key) {
+    const v = Reflect.get(target, key)
+    if (v !== undefined) return v
+    if (key in shim) return shim[key]
+    if (typeof key === 'string' && /^(on|set|update|save|open|close|cancel|quit)/.test(key)) {
+      return MISSING
+    }
+    return undefined
+  }
+})
+
+export default api
