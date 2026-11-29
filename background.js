@@ -1,3 +1,101 @@
+// 这些必须在最前面：下面的启动钩子（数据目录 / 临时目录 / 崩溃日志）都要用
+const __fs = require('fs')
+const __path = require('path')
+
+// 数据目录兜底：某些环境里 %APPDATA% 不可写，Chromium 连单实例锁都建不出来就静默退出
+// （process_singleton_win.cc: Lock file can not be created! Error code: 5）——表现就是"双击没反应"。
+// 这里先探测 userData 是否真的可写，不可写就退到 exe 旁边的 data 目录；
+// 便携版（PORTABLE_EXECUTABLE_DIR）则优先用 exe 同级目录。
+;(function pickUserDataDir() {
+  const { app } = require('electron')
+  const candidates = []
+  if (process.env.PORTABLE_EXECUTABLE_DIR) {
+    candidates.push(__path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'data'))
+  }
+  try {
+    candidates.push(app.getPath('userData'))
+  } catch (_) {}
+  candidates.push(__path.join(__path.dirname(process.execPath), 'data'))
+
+  for (const dir of candidates) {
+    try {
+      __fs.mkdirSync(dir, { recursive: true })
+      const probe = __path.join(dir, '.write-test')
+      __fs.writeFileSync(probe, 'ok')
+      __fs.unlinkSync(probe)
+      app.setPath('userData', dir)
+      try { global.__crashLog && global.__crashLog('userData=' + dir, '') } catch (_) {}
+      return
+    } catch (_) {
+      // 换下一个
+    }
+  }
+})()
+
+
+// 便携版会被 NSIS 解压到 %TEMP%\Low\... 这类低完整性目录，Chromium 的渲染进程
+// 从那里启动会直接 launch-failed（exitCode 18，对应 render-process-gone），
+// 表现就是"双击后闪一下就没了"。便携版因此关掉渲染进程沙箱。
+;(function portableSandboxFix() {
+  if (!process.env.PORTABLE_EXECUTABLE_DIR) return
+  try {
+    const { app } = require('electron')
+    app.commandLine.appendSwitch('no-sandbox')
+    app.commandLine.appendSwitch('disable-gpu-sandbox')
+    app.commandLine.appendSwitch('disable-features', 'RendererCodeIntegrity')
+    try { global.__crashLog && global.__crashLog('portable: sandbox switches applied', '') } catch (_) {}
+  } catch (_) {}
+})()
+
+// ⚠️ 必须在任何模块之前执行：NeteaseCloudMusicApi/util/request.js 在模块顶层就
+//    fs.readFileSync(path.resolve(os.tmpdir(), 'anonymous_token'))
+// 之后再改 process.env.TEMP 已经晚了。临时目录不可写时这里直接抛 ENOENT。
+;(function pinApiTempDir() {
+  const { app } = require('electron')
+  const dirs = []
+  try {
+    dirs.push(__path.join(app.getPath('userData'), 'api-tmp'))
+  } catch (_) {}
+  dirs.push(__path.join(__path.dirname(process.execPath), 'data', 'api-tmp'))
+  for (const dir of dirs) {
+    try {
+      __fs.mkdirSync(dir, { recursive: true })
+      process.env.TEMP = dir
+      process.env.TMP = dir
+      process.env.TMPDIR = dir
+      const token = __path.join(dir, 'anonymous_token')
+      if (!__fs.existsSync(token)) __fs.writeFileSync(token, '', 'utf-8')
+      return
+    } catch (_) {}
+  }
+})()
+
+// 便携版没有控制台，出错只能弹框或静默退出。这里把未捕获异常写进
+// %APPDATA%\Electron Music\crash.log，方便定位（也只写这一处）。
+;(function installCrashLog() {
+  const write = (tag, err) => {
+    try {
+      const base = require('electron').app.getPath('userData')
+      const file = __path.join(base, 'crash.log')
+      const text = `[${new Date().toISOString()}] ${tag}\n${(err && (err.stack || err.message)) || err}\n\n`
+      __fs.appendFileSync(file, text, 'utf-8')
+    } catch (_) {
+      // 连日志都写不了就算了
+    }
+  }
+  process.on('uncaughtException', (err) => {
+    write('uncaughtException', err)
+    try {
+      require('electron').dialog.showErrorBox('启动失败', String(err && (err.stack || err.message) || err))
+    } catch (_) {}
+    process.exit(1)
+  })
+  process.on('unhandledRejection', (err) => write('unhandledRejection', err))
+  process.on('exit', (code) => write('process exit code=' + code, ''))
+  global.__crashLog = write
+  write('--- app start ---', process.argv.join(' '))
+})()
+
 const path = require('path')
 const { app, BrowserWindow, globalShortcut } = require('electron')
 const Store = require('electron-store')
@@ -120,7 +218,16 @@ function createWindow() {
     })
   }
 
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    try { global.__crashLog && global.__crashLog('window ready-to-show → show()', '') } catch (_) {}
+    win.show()
+  })
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    try { global.__crashLog && global.__crashLog('did-fail-load ' + code + ' ' + desc + ' ' + url, '') } catch (_) {}
+  })
+  win.webContents.on('render-process-gone', (_e, details) => {
+    try { global.__crashLog && global.__crashLog('render-process-gone ' + JSON.stringify(details), '') } catch (_) {}
+  })
 
   win.on('close', (event) => {
     // 交给渲染进程保存播放列表后再真正退出
@@ -145,7 +252,9 @@ function createWindow() {
   return win
 }
 
+try { global.__crashLog && global.__crashLog('requestSingleInstanceLock...', '') } catch (_) {}
 const gotLock = app.requestSingleInstanceLock()
+try { global.__crashLog && global.__crashLog('gotLock=' + gotLock, '') } catch (_) {}
 
 if (!gotLock) {
   app.quit()

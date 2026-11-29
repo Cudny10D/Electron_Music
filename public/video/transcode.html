@@ -1,0 +1,95 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>transcode</title></head>
+<body>
+<script>
+// 把 4K 的 loop.webm 重采样成 1280×720 的 webm。
+// 4K VP9 在无 GPU 硬解的环境里每帧几十毫秒，是整个播放器卡顿的根源。
+// 做法：原速播一遍，用 canvas 逐帧取 720p 画面，MediaRecorder 录成新 webm。
+const Q = new URLSearchParams(location.search)
+const SRC = Q.get('src') || './loop.webm'
+const FROM = Number(Q.get('from') || 0)
+const RATE = Number(Q.get('rate') || 1)
+// 源是 4096×2160（画面 + 右侧遮罩条），必须保持 1.896:1，否则人物会被横向压扁
+const OUT_W = 2560
+const OUT_H = 1350
+const FPS = Number(new URLSearchParams(location.search).get('fps') || 60)
+
+const v = document.createElement('video')
+v.src = SRC
+v.muted = true
+v.playsInline = true
+v.preload = 'auto'
+document.body.appendChild(v)
+
+const canvas = document.createElement('canvas')
+canvas.width = OUT_W
+canvas.height = OUT_H
+const ctx = canvas.getContext('2d', { alpha: false })
+
+window.__status = 'loading'
+window.__b64 = null
+window.__frames = 0
+
+v.addEventListener('error', () => { window.__status = 'video-error' })
+
+v.addEventListener('loadeddata', async () => {
+  const stream = canvas.captureStream(0)
+  const track = stream.getVideoTracks()[0]
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m))
+  if (!mime) { window.__status = 'no-recorder'; return }
+
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 9000000 })
+  const chunks = []
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data) }
+  rec.onstop = () => {
+    const blob = new Blob(chunks, { type: 'video/webm' })
+    const fr = new FileReader()
+    fr.onload = () => {
+      window.__b64 = String(fr.result).split(',')[1] || ''
+      window.__status = 'done'
+    }
+    fr.onerror = () => { window.__status = 'read-error' }
+    fr.readAsDataURL(blob)
+  }
+
+  if (FROM > 0) {
+    await new Promise((res) => {
+      const done = () => { v.removeEventListener('seeked', done); res() }
+      v.addEventListener('seeked', done)
+      v.currentTime = FROM
+    })
+  }
+  // 先画一帧再开录
+  ctx.drawImage(v, 0, 0, OUT_W, OUT_H)
+  track.requestFrame()
+  await new Promise((r) => setTimeout(r, 150))
+  rec.start(200)
+  window.__status = 'recording'
+
+  let last = 0
+  const minGap = 1000 / FPS
+  const onFrame = (_now, meta) => {
+    const t = meta.mediaTime * 1000
+    if (t - last >= minGap) {
+      last = t
+      ctx.drawImage(v, 0, 0, OUT_W, OUT_H)
+      track.requestFrame()
+      window.__frames++
+    }
+    if (!v.ended) v.requestVideoFrameCallback(onFrame)
+  }
+  v.requestVideoFrameCallback(onFrame)
+
+  v.addEventListener('ended', async () => {
+    await new Promise((r) => setTimeout(r, 400))
+    rec.stop()
+  })
+
+  try { v.playbackRate = RATE } catch {}
+  v.play().catch(() => { window.__status = 'play-error' })
+})
+</script>
+</body>
+</html>

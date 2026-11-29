@@ -16,7 +16,7 @@ release/
 # 备份快照（含原始 4K 素材与历史 src，体积大且不需要版本化）
 backups/
 
-# 截图与回归产物：只保留 README 里引用的四张
+# 截图与回归产物：shots/ 只保留 README 的那四张，其余由脚本随时重新生成
 shots/*
 !shots/instance-home.png
 !shots/dark-nowplaying.png
