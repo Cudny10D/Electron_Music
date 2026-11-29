@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useDownloadStore } from '../store/downloadStore'
 import { useUiStore } from '../store/uiStore'
 import { useSettingsStore } from '../store/settingsStore'
@@ -49,6 +49,26 @@ function statusText(task) {
 function setConcurrency(n) {
   settings.update({ downloadConcurrency: n })
 }
+
+// 多选删除
+const selected = ref([])
+const doneIds = computed(() => downloads.tasks.filter((t) => t.status === 'done').map((t) => t.id))
+const selectedDoneIds = computed(() => selected.value.filter((id) => doneIds.value.includes(id)))
+function toggleOne(id) {
+  selected.value = selected.value.includes(id)
+    ? selected.value.filter((x) => x !== id)
+    : [...selected.value, id]
+}
+function deleteSelected() {
+  if (!selected.value.length) return
+  // 选中的已完成任务删除磁盘文件，其余仅移出队列
+  downloads.removeMany(selected.value, selectedDoneIds.value.length > 0)
+  selected.value = []
+}
+async function deleteOne(task) {
+  await downloads.removeMany([task.id], task.status === 'done')
+}
+
 </script>
 
 <template>
@@ -102,16 +122,22 @@ function setConcurrency(n) {
         <button class="hb-icon-btn" title="重试全部失败" :disabled="!summary.failed" @click="downloads.retryFailed()">
           <Icon name="refresh" :size="15" />
         </button>
-        <button class="hb-icon-btn" title="清除已完成" :disabled="!downloads.doneCount" @click="downloads.clearFinished()">
+        <button class="hb-icon-btn" title="删除选中（已完成项会删文件）" :disabled="!selected.length" @click="deleteSelected">
           <Icon name="trash" :size="15" />
         </button>
       </div>
     </div>
+    <div v-if="downloads.tasks.length" class="dl__sel-hint hb-mono">
+      <input class="hb-checkbox" type="checkbox" :checked="selected.length === downloads.tasks.length && downloads.tasks.length > 0"
+        title="全选" @change="selected = $event.target.checked ? downloads.tasks.map(t => t.id) : []" />
+      <span>全选 · 已选 {{ selected.length }} 项</span>
+    </div>
 
     <!-- 任务列表 -->
     <div class="dl__list hb-scroll">
-      <div v-for="task in downloads.tasks" :key="task.id" class="dl__task" :class="`is-${task.status}`">
+      <div v-for="task in downloads.tasks" :key="task.id" class="dl__task" :class="[`is-${task.status}`, { 'is-selected': selected.includes(task.id) }]">
         <div class="dl__task-top">
+          <input class="hb-checkbox dl__task-check" type="checkbox" :checked="selected.includes(task.id)" @change="toggleOne(task.id)" />
           <span class="dl__task-status" :class="`is-${task.status}`">
             <Icon v-if="task.status === 'done'" name="check" :size="12" />
             <Icon v-else-if="task.status === 'downloading' || task.status === 'fetching'" name="download" :size="12" />
@@ -139,8 +165,8 @@ function setConcurrency(n) {
             >
               <Icon :name="task.status === 'done' ? 'folder' : 'refresh'" :size="13" />
             </button>
-            <button class="hb-icon-btn dl__act" title="移除" @click="downloads.remove(task.id)">
-              <Icon name="close" :size="13" />
+            <button class="hb-icon-btn dl__act" :title="task.status === 'done' ? '删除文件' : '移除任务'" @click="deleteOne(task)">
+              <Icon name="trash" :size="13" />
             </button>
           </div>
         </div>
@@ -329,9 +355,27 @@ function setConcurrency(n) {
     }
   }
 
+  &__sel-hint {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    color: var(--muted);
+    font-size: 9px;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--hover-surface);
+  }
+
+  &__task {
+    &.is-selected {
+      background: var(--accent-weak);
+    }
+  }
+
   &__task-top {
     display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) auto;
+    grid-template-columns: 14px 16px minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
   }

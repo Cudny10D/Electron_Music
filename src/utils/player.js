@@ -199,7 +199,9 @@ export async function load(autoplay = true) {
   player.lyricIndex = -1
   player.loading = true
 
-  // 本地文件：没有网易云 id，不查版权、不取流、不拉歌词，直接播 file:// 地址
+  // 本地文件：不查版权、不取流，直接播 file:// 地址。
+  // 下载过的歌会带 neteaseId（写下载索引时存的），此时仍去拉在线歌词，
+  // 让本地播放也有同步歌词；评论区由 NowPlaying 用同一个 neteaseId 关联。
   if (song.local && song.url) {
     player.loading = false
     playUrl(song.url, autoplay)
@@ -208,6 +210,9 @@ export async function load(autoplay = true) {
     const localTitle = `${song.name}${song.artist ? ` - ${song.artist}` : ''}`
     api.setWindowTitle(localTitle)
     api.setTraySong(localTitle)
+    if (song.neteaseId || song.songId) {
+      loadLyric(song.neteaseId || song.songId)
+    }
     return
   }
 

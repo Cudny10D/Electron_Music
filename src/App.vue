@@ -68,6 +68,9 @@ watch(
 
 function onKeydown(event) {
   if (event.key === 'Escape') {
+    // P3R 彩蛋设置自己处理 ESC（先回上一级，再退出设置），
+    // 这里不能直接关掉全屏播放器，否则设置页会停在上一帧。
+    if (document.querySelector('.p3__settings')) return
     // 全局弹窗优先级最高，避免按 Esc 时把背后的抽屉一起关掉
     if (ui.addToPlaylistSong) ui.closeAddToPlaylist()
     else if (ui.downloadsOpen) ui.toggleDownloads(false)

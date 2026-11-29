@@ -55,15 +55,25 @@ export const useDownloadStore = defineStore('downloadStore', {
           skipped++
           continue
         }
+        const artistName = (song.ar || song.artists || []).map((a) => a.name).join(' / ')
         this.tasks.unshift({
           id: ++seq,
           songId: song.id,
           name: song.name || '未知歌曲',
-          artist: (song.ar || song.artists || []).map((a) => a.name).join(' / '),
+          artist: artistName,
           cover: song.al?.picUrl || song.album?.picUrl || '',
+          album: song.al?.name || song.album?.name || '',
           fileName: buildFileName(song),
           quality: level,
           dir,
+          // 写进音乐文件的元数据（ID3 标签 + 歌词 + 评论关联 id）
+          meta: {
+            title: song.name || '未知歌曲',
+            artist: artistName,
+            album: song.al?.name || song.album?.name || '',
+            coverUrl: song.al?.picUrl || song.album?.picUrl || '',
+            songId: song.id
+          },
           status: 'queued',
           progress: 0,
           loaded: 0,
@@ -114,11 +124,23 @@ export const useDownloadStore = defineStore('downloadStore', {
         task.loaded = 0
         task.total = 0
 
+        // 拉取歌词（原文 + 翻译），随下载一起写进文件，避免离线打开发现没词。
+        // 取不到也不影响下载本身。
+        let lyricText = ''
+        let transText = ''
+        try {
+          const { getLyric } = await import('../api/song')
+          const lr = await getLyric(task.songId)
+          lyricText = lr?.lrc?.lyric || ''
+          transText = lr?.tlyric?.lyric || ''
+        } catch (err) { /* 歌词可选 */ }
+
         const res = await api.downloadSong({
           url,
           fileName: task.fileName,
           dir: task.dir,
-          taskId: task.id
+          taskId: task.id,
+          meta: { ...(task.meta || {}), lyric: lyricText, trans: transText }
         })
 
         if (task.status === 'canceled') return
@@ -200,6 +222,41 @@ export const useDownloadStore = defineStore('downloadStore', {
       this.tasks = this.tasks.filter((t) => t.id !== id)
       this.pump()
       this.notifyIdle()
+    },
+
+    /**
+     * 删除任务并从磁盘移除已下载文件。
+     * deleteFile=true 时只对 done 且有 path 的任务真正删文件，其他任务仅移出队列。
+     */
+    async removeMany(ids, deleteFile = false) {
+      const set = new Set(ids)
+      const targets = this.tasks.filter((t) => set.has(t.id))
+      if (!targets.length) return 0
+      const ui = useUiStore()
+
+      // 先取消在途任务
+      for (const t of targets) {
+        if (t.status === 'downloading' || t.status === 'fetching') api.cancelDownload(t.id)
+      }
+
+      let removedFiles = 0
+      if (deleteFile) {
+        const paths = targets.filter((t) => t.status === 'done' && t.path).map((t) => t.path)
+        if (paths.length) {
+          try {
+            const results = await api.deleteFiles(paths) || []
+            removedFiles = results.filter((r) => r.ok).length
+          } catch (err) {
+            ui.toast(`删除文件失败：${err?.message || err}`, 'error')
+          }
+        }
+      }
+
+      this.tasks = this.tasks.filter((t) => !set.has(t.id))
+      this.pump()
+      this.notifyIdle()
+      if (deleteFile && removedFiles) ui.toast(`已删除 ${removedFiles} 个文件`)
+      return removedFiles
     },
 
     /** 清掉已完成/已取消/失败，保留进行中 */

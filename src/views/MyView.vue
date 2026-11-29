@@ -158,6 +158,10 @@ function clearHistory() {
   history.clear()
   ui.toast('播放历史已清空')
 }
+function removeHistory(ids) {
+  const n = history.remove(ids)
+  if (n) ui.toast(`已删除 ${n} 条历史记录`)
+}
 
 function syncTracker() {
   const nav = navEl.value
@@ -749,10 +753,14 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncTracker))
                 </button>
               </div>
 
+              <div v-if="historySongs.length" class="history__hint hb-mono">勾选可多选删除 · 每行右侧垃圾桶可单条删除</div>
               <SongTable
                 v-if="historySongs.length"
                 :songs="historySongs"
                 :context="historyContext"
+                selectable
+                removable
+                @remove="removeHistory"
               />
               <div v-else class="empty lib-none" aria-label="暂无播放记录">
                 <span class="lib-none__corner is-tl" />
@@ -1700,6 +1708,13 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncTracker))
 /* 历史概览 */
 .history-section {
   margin-bottom: 20px;
+}
+
+.history__hint {
+  margin: 0 0 10px;
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: 0.04em;
 }
 
 .history-head {

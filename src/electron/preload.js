@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('windowApi', {
   getDownloadDir: () => ipcRenderer.invoke('get-download-dir'),
   openDir: (dir) => ipcRenderer.invoke('open-dir', dir),
   revealFile: (filePath) => ipcRenderer.invoke('reveal-file', filePath),
+  deleteFiles: (filePaths) => ipcRenderer.invoke('delete-files', filePaths),
 
   // 自定义背景
   chooseImage: () => ipcRenderer.invoke('choose-image'),

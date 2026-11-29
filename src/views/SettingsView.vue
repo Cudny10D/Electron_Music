@@ -82,6 +82,25 @@ function commit(patch, message) {
   if (message) ui.toast(message)
 }
 
+// 隐藏开关：在「关于」的 logo / 版本行上连点五次
+const secretClicks = ref(0)
+let secretTimer = 0
+
+function tapSecret() {
+  if (settings.p3rUnlocked) return
+  secretClicks.value += 1
+  clearTimeout(secretTimer)
+  if (secretClicks.value >= 5) {
+    secretClicks.value = 0
+    settings.update({ p3rUnlocked: true })
+    ui.toast('隐藏菜单已解锁')
+    return
+  }
+  secretTimer = setTimeout(() => {
+    secretClicks.value = 0
+  }, 900)
+}
+
 function pickAccent(value) {
   settings.setAccent(value)
   hsl.value = hexToHsl(value)
@@ -712,12 +731,43 @@ onBeforeUnmount(() => observer?.disconnect())
             </div>
           </div>
 
+          <!-- 连点五次 logo 解锁的隐藏项 -->
+          <Transition name="secret">
+            <div v-if="settings.p3rUnlocked" class="secret-rows">
+              <div class="row row--secret">
+                <div class="row__label">
+                  P3R 彩蛋播放器
+                  <span class="row__sub hb-mono">SECRET · 默认彩蛋 · 强制每首歌使用</span>
+                </div>
+                <div class="row__control">
+                  <div class="seg">
+                    <button :class="{ 'is-active': settings.forceP3r }" @click="commit({ forceP3r: true })">开</button>
+                    <button :class="{ 'is-active': !settings.forceP3r }" @click="commit({ forceP3r: false })">关</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="row row--secret">
+                <div class="row__label">
+                  Mili 彩蛋播放器
+                  <span class="row__sub hb-mono">SECRET · 与 P3R 同开时仅 Mili 的歌生效</span>
+                </div>
+                <div class="row__control">
+                  <div class="seg">
+                    <button :class="{ 'is-active': settings.forceMili }" @click="commit({ forceMili: true })">开</button>
+                    <button :class="{ 'is-active': !settings.forceMili }" @click="commit({ forceMili: false })">关</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Transition>
+
           <div class="about">
-            <div class="about__name">
+            <div class="about__name" @click="tapSecret">
               <span class="about__mark hb-wordmark" role="img" aria-label="Electron Music"></span>
               <span class="about__sub hb-mono">MUSIC</span>
             </div>
-            <div class="about__ver hb-mono">VERSION {{ version }} · DEV BUILD</div>
+            <div class="about__ver hb-mono" @click="tapSecret">VERSION {{ version }} · DEV BUILD</div>
             <p class="about__text">
               网易云音乐桌面客户端。视觉参照 Mass（塞壬唱片播放器）的纸质网格与等宽标签语言，
               只保留网易云在线功能：推荐、搜索、歌单 / 专辑 / 歌手、播放与歌词、我喜欢的音乐、播放历史与下载。
@@ -939,6 +989,24 @@ onBeforeUnmount(() => observer?.disconnect())
     gap: 3px;
   }
 
+.secret-rows {
+  display: grid;
+  gap: 8px;
+}
+
+  /* 隐藏开关解锁后才出现，用 accent 竖条点一下「这不是普通设置」 */
+  &--secret {
+    border-left: 2px solid var(--accent);
+    padding-left: 12px;
+    background: var(--accent-weak);
+  }
+
+  &__sub {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
   /* 8px + var(--faint) 在暗色亚克力面板上几乎读不出来（截图里糊成一团）；
      说明文字改用正文字体、11px、--muted，中文不再被等宽字距拉散。 */
   &__note {
@@ -1154,6 +1222,13 @@ onBeforeUnmount(() => observer?.disconnect())
     display: flex;
     align-items: center;
     gap: 10px;
+    cursor: default;
+    user-select: none;
+  }
+
+  &__ver {
+    cursor: default;
+    user-select: none;
   }
 
   &__mark {
@@ -1356,5 +1431,17 @@ onBeforeUnmount(() => observer?.disconnect())
   opacity: 0;
   filter: blur(6px);
   transform: translateY(-4px);
+}
+
+/* 连点解锁：隐藏项从上方滑出 */
+.secret-enter-active,
+.secret-leave-active {
+  transition: opacity 0.32s var(--ease), transform 0.32s var(--ease);
+}
+
+.secret-enter-from,
+.secret-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
 }
 </style>

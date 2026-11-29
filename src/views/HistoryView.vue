@@ -21,6 +21,11 @@ function clearAll() {
   history.clear()
   ui.toast('播放历史已清空')
 }
+
+function removeItems(ids) {
+  const n = history.remove(ids)
+  if (n) ui.toast(`已删除 ${n} 条历史记录`)
+}
 </script>
 
 <template>
@@ -38,7 +43,15 @@ function clearAll() {
       </button>
     </header>
 
-    <SongTable v-if="items.length" :songs="items" :context="{ kind: 'history', name: '播放历史' }" />
+    <div v-if="items.length" class="history__hint hb-mono">勾选可多选删除 · 每行右侧垃圾桶可单条删除</div>
+    <SongTable
+      v-if="items.length"
+      :songs="items"
+      :context="{ kind: 'history', name: '播放历史' }"
+      selectable
+      removable
+      @remove="removeItems"
+    />
     <p v-else class="empty">还没有播放记录，去首页点一首歌。</p>
   </div>
 </template>
@@ -64,6 +77,13 @@ function clearAll() {
     margin-top: 4px;
     color: var(--muted);
     font-size: 9px;
+  }
+
+  &__hint {
+    margin: -8px 0 12px;
+    color: var(--faint);
+    font-size: 9px;
+    letter-spacing: 0.04em;
   }
 }
 

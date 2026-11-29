@@ -29,9 +29,19 @@ export const useHistoryStore = defineStore('historyStore', {
         entry.url = song.url
         entry.path = song.path
         entry.artist = song.artist || ''
+        // 下载过的歌保留网易云 id，回播时仍能拉歌词与评论区
+        if (song.neteaseId || song.songId) entry.neteaseId = song.neteaseId || song.songId
+        if (song.al?.picUrl || song.coverUrl) entry.al.picUrl = song.al?.picUrl || song.coverUrl
       }
 
       this.items = [entry, ...this.items.filter((item) => item.id !== entry.id)].slice(0, 300)
+    },
+    /** 按 id 批量删除（单条删除传单元素数组） */
+    remove(ids) {
+      const set = new Set(Array.isArray(ids) ? ids : [ids])
+      const before = this.items.length
+      this.items = this.items.filter((item) => !set.has(item.id))
+      return before - this.items.length
     },
     clear() {
       this.items = []

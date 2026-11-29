@@ -195,7 +195,7 @@ const coverPreview = computed(() => cover.value?.dataUrl || '')
           <input v-model="name" class="pm__input" maxlength="40" placeholder="给歌单起个名字" @keyup.enter="submit" />
         </label>
         <label class="pm__check">
-          <input v-model="privacy" type="checkbox" />
+          <input v-model="privacy" class="hb-checkbox" type="checkbox" />
           <span>设为隐私歌单</span>
         </label>
       </template>

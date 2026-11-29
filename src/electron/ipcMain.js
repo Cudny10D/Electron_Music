@@ -4,7 +4,79 @@ const fs = require('fs')
 const path = require('path')
 const { pathToFileURL } = require('url')
 const Store = require('electron-store')
+const NodeID3 = require('node-id3')
 const registerShortcuts = require('./shortcuts')
+
+/** 下载目录里的元数据索引：songId -> { path, title, artist, album, coverUrl }。
+ *  本地扫描时用它把「歌名 - 歌手.mp3」反查回网易云 id，从而关联歌词与评论区。 */
+const DOWNLOAD_META_FILE = 'download-meta.json'
+function readDownloadMeta(dir) {
+  try {
+    const p = path.join(dir, DOWNLOAD_META_FILE)
+    return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {}
+  } catch (err) {
+    return {}
+  }
+}
+function writeDownloadMeta(dir, meta) {
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, DOWNLOAD_META_FILE), JSON.stringify(meta, null, 2))
+  } catch (err) {
+    // 索引写失败不影响下载本身
+  }
+}
+
+/** 把封面 URL 下载成 buffer，供写入 ID3 APIC 帧 */
+async function fetchCoverBuffer(url) {
+  if (!url) return null
+  try {
+    const u = String(url).startsWith('http') ? url : `https:${url}`
+    const res = await axios.get(u, {
+      responseType: 'arraybuffer',
+      timeout: 15000,
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://music.163.com/' }
+    })
+    const contentType = res.headers['content-type'] || 'image/jpeg'
+    if (!String(contentType).startsWith('image/')) return null
+    return { buffer: Buffer.from(res.data), mime: contentType }
+  } catch (err) {
+    return null
+  }
+}
+
+/** 下载完成后写 ID3 标签：标题 / 歌手 / 专辑 / 封面 / 歌词 */
+async function writeMusicTags(filePath, meta = {}) {
+  try {
+    // 只处理 mp3（ID3 是 mp3 的标签格式）
+    if (path.extname(filePath).toLowerCase() !== '.mp3') return
+    const tags = {
+      title: meta.title || '',
+      artist: meta.artist || '',
+      album: meta.album || ''
+    }
+    const cover = await fetchCoverBuffer(meta.coverUrl)
+    if (cover) {
+      tags.image = {
+        mime: cover.mime,
+        type: { id: 3, name: 'front cover' },
+        description: '',
+        imageBuffer: cover.buffer
+      }
+    }
+    // 歌词（原文 + 翻译）写进 USLT 帧，离线播放器也能读到
+    const lyric = [meta.lyric, meta.trans].filter(Boolean).join('\n')
+    if (lyric) {
+      tags.unsynchronisedLyrics = {
+        language: 'zho',
+        text: lyric
+      }
+    }
+    NodeID3.write(tags, filePath)
+  } catch (err) {
+    // 写标签失败不影响已下载的文件
+  }
+}
 
 const DEFAULT_SETTINGS = {
   music: { level: 'exhigh' },
@@ -99,6 +171,36 @@ module.exports = function registerIpc(win, app, quitApp, lyric = {}) {
     return canceled ? null : filePaths[0]
   })
 
+  /** 删除已下载的文件（可批量）。只删真实存在的文件，返回每个结果。 */
+  ipcMain.handle('delete-files', (e, filePaths) => {
+    const results = []
+    for (const p of Array.isArray(filePaths) ? filePaths : [filePaths]) {
+      if (!p) { results.push({ path: p, ok: false, error: '无文件路径' }); continue }
+      try {
+        // 防误删：只允许删除下载目录 / 本地扫描目录之外的常规文件路径仍可删，
+        // 但绝不接受目录本身，避免误传文件夹。
+        const stat = fs.statSync(p)
+        if (stat.isDirectory()) {
+          results.push({ path: p, ok: false, error: '不能删除目录' })
+          continue
+        }
+        fs.unlinkSync(p)
+        // 同步从下载索引里移除（文件删了索引还留着会导致扫描时关联到不存在的文件）
+        const dir = path.dirname(p)
+        const idx = readDownloadMeta(dir)
+        let changed = false
+        for (const [sid, info] of Object.entries(idx)) {
+          if (info?.path === p) { delete idx[sid]; changed = true }
+        }
+        if (changed) writeDownloadMeta(dir, idx)
+        results.push({ path: p, ok: true })
+      } catch (err) {
+        results.push({ path: p, ok: false, error: err?.message || String(err) })
+      }
+    }
+    return results
+  })
+
   ipcMain.handle('reveal-file', (e, filePath) => {
     try {
       if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath)
@@ -183,6 +285,27 @@ module.exports = function registerIpc(win, app, quitApp, lyric = {}) {
       seen.add(dir)
       walkAudio(String(dir), out, 0, opts?.nameOrder || 'artist-song')
     }
+    // 汇总所有扫描目录里的下载索引：本地文件 -> 网易云 id / 封面 / 标题，
+    // 这样下载过的歌在本地列表里也能拿到歌词和评论区（见 player.load）。
+    const metaByPath = new Map()
+    for (const dir of dirs || []) {
+      const idx = readDownloadMeta(String(dir))
+      for (const [songId, info] of Object.entries(idx)) {
+        if (info?.path) metaByPath.set(String(info.path), { songId, ...info })
+      }
+    }
+    for (const f of out) {
+      const m = metaByPath.get(String(f.path))
+      if (!m) continue
+      f.songId = m.songId
+      f.neteaseId = m.songId
+      f.name = m.title || f.name
+      f.artist = m.artist || f.artist
+      f.coverUrl = m.coverUrl || ''
+      f.ar = m.artist ? [{ name: m.artist }] : f.ar
+      f.al = { ...(f.al || {}), name: m.album || f.al?.name }
+      if (m.coverUrl) f.al.picUrl = m.coverUrl
+    }
     out.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
     return out
   })
@@ -227,7 +350,7 @@ module.exports = function registerIpc(win, app, quitApp, lyric = {}) {
     try { job.writer?.destroy?.() } catch (err) {}
   })
 
-  ipcMain.handle('download-song', async (e, { url, fileName, dir, taskId }) => {
+  ipcMain.handle('download-song', async (e, { url, fileName, dir, taskId, meta }) => {
     const id = String(taskId ?? '')
     let filePath = null
     try {
@@ -299,6 +422,22 @@ module.exports = function registerIpc(win, app, quitApp, lyric = {}) {
       }
 
       sendProgress(true)
+
+      // 写入 ID3 标签（封面 / 歌手 / 专辑 / 歌词），并登记到索引供本地音乐反查
+      await writeMusicTags(filePath, meta || {})
+      if (meta?.songId) {
+        const index = readDownloadMeta(target)
+        index[String(meta.songId)] = {
+          path: filePath,
+          title: meta.title || safeName,
+          artist: meta.artist || '',
+          album: meta.album || '',
+          coverUrl: meta.coverUrl || '',
+          fileName: path.basename(filePath)
+        }
+        writeDownloadMeta(target, index)
+      }
+
       return { ok: true, path: filePath, size: loaded }
     } catch (err) {
       removePartial(filePath)

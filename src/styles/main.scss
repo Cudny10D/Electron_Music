@@ -53,6 +53,13 @@
   --track: rgba(23, 22, 15, 0.14);
   --bg-wash: rgba(239, 237, 232, 0.72);
   --np-wash: linear-gradient(120deg, rgba(239, 237, 232, 0.72) 0%, rgba(239, 237, 232, 0.62) 48%, rgba(239, 237, 232, 0.76) 100%);
+  /* 全屏歌词叠在封面模糊背景上，不能用 --faint。这套语义色比 --muted 更深，
+     并配一层浅色描边阴影保证任何封面下都可读。 */
+  --lyric-idle: #4a463c;
+  --lyric-idle-hover: #2c2a23;
+  --lyric-sub: #57534a;
+  --lyric-sub-active: #35322b;
+  --lyric-shadow: rgba(239, 237, 232, 0.65);
   --titlebar-bg: rgba(239, 237, 232, 0.72);
   --player-bg: rgba(239, 237, 232, 0.76);
   --panel-bg: rgba(247, 246, 242, 0.8);
@@ -181,6 +188,11 @@ html[data-theme='dark'] {
   --track: rgba(236, 232, 220, 0.2);
   --bg-wash: rgba(20, 20, 16, 0.76);
   --np-wash: linear-gradient(120deg, rgba(20, 20, 16, 0.78) 0%, rgba(20, 20, 16, 0.68) 48%, rgba(20, 20, 16, 0.82) 100%);
+  --lyric-idle: #9d988a;
+  --lyric-idle-hover: #cbc6b8;
+  --lyric-sub: #a8a395;
+  --lyric-sub-active: #dcd7c9;
+  --lyric-shadow: rgba(20, 20, 16, 0.8);
   --titlebar-bg: rgba(22, 21, 17, 0.7);
   --player-bg: rgba(22, 21, 17, 0.74);
   --panel-bg: rgba(24, 24, 19, 0.78);
@@ -410,6 +422,48 @@ input {
 
   &.is-active {
     color: var(--accent);
+  }
+}
+
+/* 细线方框复选框：替换浏览器原生白方块，与纸墨/细线语言一致。
+   未选是 1px 描边空框，选中是强调色实底 + 对勾。 */
+.hb-checkbox {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.16s, border-color 0.16s;
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  &:checked {
+    background: var(--accent);
+    border-color: var(--accent);
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 4px;
+      top: 1px;
+      width: 3px;
+      height: 7px;
+      border: solid var(--on-accent);
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
   }
 }
 

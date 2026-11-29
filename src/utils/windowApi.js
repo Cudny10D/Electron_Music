@@ -38,6 +38,7 @@ const shim = {
   getDownloadDir: async () => '',
   openDir: async () => '',
   revealFile() {},
+  deleteFiles: async () => [],
   chooseImage: async () => null,
   // 浏览器环境没有主进程文件系统：返回空结果，UI 会显示「请在桌面端使用」
   pickLocalFolders: async () => [],

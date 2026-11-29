@@ -124,7 +124,11 @@ export const useSettingsStore = defineStore('settingsStore', {
     // 系统
     globalShortcuts: true,
     quitApp: 'minimize',
-    rememberWindow: true
+    rememberWindow: true,
+    // 隐藏彩蛋：设置页连点 logo 五次解锁，解锁后所有歌曲都用 P3R 全屏播放器
+    p3rUnlocked: false,
+    forceP3r: false,
+    forceMili: false
   }),
   actions: {
     apply() {
@@ -220,6 +224,9 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.globalShortcuts = true
       this.quitApp = 'minimize'
       this.rememberWindow = true
+      // 「恢复默认」要把两个强制彩蛋关掉，但保留连点解锁状态（彩蛋成就不重置）
+      this.forceP3r = false
+      this.forceMili = false
       usePlayerStore().quality = this.quality
       this.apply()
       this.syncRemote()
@@ -249,7 +256,10 @@ export const useSettingsStore = defineStore('settingsStore', {
       'downloadConcurrency',
       'globalShortcuts',
       'quitApp',
-      'rememberWindow'
+      'rememberWindow',
+      'p3rUnlocked',
+      'forceP3r',
+      'forceMili'
     ]
   }
 })

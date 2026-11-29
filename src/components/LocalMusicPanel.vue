@@ -77,7 +77,8 @@ onMounted(() => {
           <Icon name="play" :size="11" /> 播放全部
         </button>
       </div>
-      <SongTable v-if="downloaded.length" :songs="downloaded" :show-album="false" :context="{ kind: 'local', name: '下载歌曲' }" />
+      <SongTable v-if="downloaded.length" :songs="downloaded" :show-album="false" selectable removable
+        :context="{ kind: 'local', name: '下载歌曲' }" @remove="local.removeFiles" />
       <p v-else class="local__empty">下载目录里还没有音频文件。用歌曲行的下载按钮或详情页「下载全部」试试。</p>
     </div>
 
@@ -92,7 +93,8 @@ onMounted(() => {
           <Icon name="play" :size="11" /> 播放全部
         </button>
       </div>
-      <SongTable v-if="own.length" :songs="own" :show-album="false" :context="{ kind: 'local', name: '本地歌曲' }" />
+      <SongTable v-if="own.length" :songs="own" :show-album="false" selectable removable
+        :context="{ kind: 'local', name: '本地歌曲' }" @remove="local.removeFiles" />
       <p v-else class="local__empty">添加目录后，里面的 mp3 / flac / wav / m4a 等音频会出现在这里，并可直接播放。</p>
     </div>
   </section>

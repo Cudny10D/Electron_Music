@@ -105,6 +105,35 @@ export const useLocalStore = defineStore('localStore', {
       const songs = list || this.files
       if (!songs.length) return
       playList(songs, 0, { kind: 'local', name: '本地音乐' })
+    },
+
+    /**
+     * 真正删除磁盘上的本地音频文件。
+     * ids 是 SongTable 传来的 song.id（形如 local:/path/to/a.mp3）。
+     * 删除成功后从列表移除；若某文件正被播放，交由播放器自行处理（URL 已加载）。
+     */
+    async removeFiles(ids) {
+      const set = new Set(ids || [])
+      const targets = this.files.filter((f) => set.has(f.id))
+      if (!targets.length) return 0
+      const ui = useUiStore()
+      const paths = targets.map((f) => f.path).filter(Boolean)
+      let removed = 0
+      if (paths.length) {
+        try {
+          const results = (await api.deleteFiles(paths)) || []
+          removed = results.filter((r) => r.ok).length
+          const failed = results.length - removed
+          if (failed) ui.toast(`${failed} 个文件删除失败（可能被占用）`, 'error')
+        } catch (err) {
+          ui.toast(`删除文件失败：${err?.message || err}`, 'error')
+        }
+      }
+      // 无论磁盘删除结果如何，成功的从列表移除，界面立刻反映
+      const removedPaths = new Set(paths)
+      this.files = this.files.filter((f) => !removedPaths.has(f.path))
+      if (removed) ui.toast(`已删除 ${removed} 个本地文件`)
+      return removed
     }
   }
 })

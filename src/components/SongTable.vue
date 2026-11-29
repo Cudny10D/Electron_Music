@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePlayerStore } from '../store/playerStore'
 import { playAt, playList, addToNext, toggleLike, isLiked, toggle } from '../utils/player'
@@ -13,12 +13,42 @@ import Icon from './Icon.vue'
 const props = defineProps({
   songs: { type: Array, default: () => [] },
   showAlbum: { type: Boolean, default: true },
-  context: { type: Object, default: null }
+  context: { type: Object, default: null },
+  /** 打开多选模式：显示勾选框，外部可用 selected 做批量删除 */
+  selectable: { type: Boolean, default: false },
+  /** 显示每行的单条删除按钮 */
+  removable: { type: Boolean, default: false }
 })
+
+const emit = defineEmits(['remove', 'selection-change'])
 
 const router = useRouter()
 const player = usePlayerStore()
 const ui = useUiStore()
+
+const selected = ref([])
+const allSelected = computed(() => props.songs.length > 0 && selected.value.length === props.songs.length)
+function toggleAll() {
+  selected.value = allSelected.value ? [] : props.songs.map((s) => s.id)
+}
+function toggleOne(id) {
+  selected.value = selected.value.includes(id)
+    ? selected.value.filter((x) => x !== id)
+    : [...selected.value, id]
+}
+// 列表变化（删除后）时清掉已不存在的 id
+watch(() => props.songs, () => {
+  const valid = new Set(props.songs.map((s) => s.id))
+  selected.value = selected.value.filter((id) => valid.has(id))
+})
+function removeSelected() {
+  if (!selected.value.length) return
+  emit('remove', [...selected.value])
+  selected.value = []
+}
+function removeOne(song) {
+  emit('remove', [song.id])
+}
 
 const isCurrent = (song) => player.songId === song.id
 
@@ -68,25 +98,41 @@ const count = computed(() => props.songs.length)
 </script>
 
 <template>
-  <div class="tracks">
+  <div class="tracks" :class="{ 'tracks--selectable': selectable }">
     <div class="tracks__head">
+      <span v-if="selectable" class="tracks__col tracks__col--check">
+        <input class="hb-checkbox" type="checkbox" :checked="allSelected" title="全选" @change="toggleAll" />
+      </span>
       <span class="tracks__col tracks__col--idx hb-mono">No.</span>
       <span class="tracks__col tracks__col--title hb-mono">标题</span>
       <span v-if="showAlbum" class="tracks__col tracks__col--album hb-mono">专辑</span>
       <span class="tracks__col tracks__col--time hb-mono">时长</span>
-      <span class="tracks__col tracks__col--act" />
+      <span class="tracks__col tracks__col--act">
+        <button
+          v-if="selectable"
+          class="hb-icon-btn tracks__batch-del"
+          :disabled="!selected.length"
+          :title="`删除选中的 ${selected.length} 首`"
+          @click.stop="removeSelected"
+        >
+          <Icon name="trash" :size="14" />
+        </button>
+      </span>
     </div>
 
     <div
       v-for="(song, index) in songs"
       :key="`${song.id}-${index}`"
       class="track"
-      :class="{ 'is-current': isCurrent(song), 'is-locked': song.playable === false }"
+      :class="{ 'is-current': isCurrent(song), 'is-locked': song.playable === false, 'is-selected': selectable && selected.includes(song.id) }"
       @click="onRowClick(index)"
     >
+      <span v-if="selectable" class="track__check" @click.stop>
+        <input class="hb-checkbox" type="checkbox" :checked="selected.includes(song.id)" @change="toggleOne(song.id)" />
+      </span>
       <span class="track__idx">
         <span class="track__num hb-mono">{{ String(index + 1).padStart(2, '0') }}</span>
-        <button class="track__play" title="播放" @click="play(index)">
+        <button class="track__play" title="播放" @click.stop="play(index)">
           <Icon name="play" :size="13" />
         </button>
       </span>
@@ -142,6 +188,14 @@ const count = computed(() => props.songs.length)
             <Icon name="playlist-add" :size="15" />
           </button>
         </template>
+        <button
+          v-if="removable"
+          class="hb-icon-btn track__act-btn track__del"
+          title="从历史中删除"
+          @click.stop="removeOne(song)"
+        >
+          <Icon name="trash" :size="15" />
+        </button>
       </div>
     </div>
   </div>
@@ -158,6 +212,25 @@ const count = computed(() => props.songs.length)
   grid-template-columns: 46px minmax(0, 2.4fr) minmax(0, 1.4fr) 62px 132px;
   align-items: center;
   gap: 12px;
+}
+
+/* 多选模式：最前面多一列勾选框 */
+.tracks--selectable {
+  .tracks__head,
+  .track {
+    grid-template-columns: 24px 46px minmax(0, 2.4fr) minmax(0, 1.4fr) 62px 132px;
+  }
+
+  .track.is-selected {
+    background: var(--accent-weak);
+  }
+}
+
+.tracks__col--check,
+.track__check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .tracks__head {
