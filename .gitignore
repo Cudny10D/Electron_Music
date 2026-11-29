@@ -1,0 +1,43 @@
+# 依赖与构建产物
+node_modules/
+dist/
+release/
+.vite/
+
+# 运行时 / 调试目录（本机专用，不进仓库）
+.run-profile/
+.shot-profile/
+.probe-profile/
+.probe-profile-cloud/
+.probe/
+.build-tmp/
+.font-work/
+
+# 备份快照（含原始 4K 素材与历史 src，体积大且不需要版本化）
+backups/
+
+# 截图与回归产物：只保留 README 里引用的四张
+shots/*
+!shots/instance-home.png
+!shots/dark-nowplaying.png
+!shots/chk-my-tabs.png
+!shots/chk-cloud-dark.png
+
+# 构建 / 运行日志
+*.log
+npm-debug.log*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 从参考项目 zip 里抽出来阅读的源码，不属于本项目
+.refsrc/
+
+# 误产生的临时文件
+shots$1.png
+
+# Python 缓存
+__pycache__/
+*.pyc

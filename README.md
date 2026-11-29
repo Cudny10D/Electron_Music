@@ -1,10 +1,12 @@
 # Electron Music
 
-> 一个基于 Electron + Vue 3 的网易云音乐桌面客户端 · 当前版本 `1.0.1`
+> 一个基于 Electron + Vue 3 的网易云音乐桌面客户端 · 当前版本 `1.0.3`
 
 Electron Music 是网易云音乐的第三方桌面客户端。它把完整的在线音乐体验（发现、搜索、播放、评论、歌单、云盘）装进一个无边框桌面壳里，并附带一套本地资料库：下载队列、本地歌曲扫描、播放历史、多账号管理与桌面歌词。
 
-界面视觉参照同目录的 **Mass**（塞壬唱片播放器）：暖白纸面叠 24px 细网格、橄榄绿强调色、1px 直角描边、等宽大写小标签；全界面唯一的圆形控件是播放键。功能结构与交互则参照 **Hydrogen Music** 的资料库布局。项目只保留网易云在线能力，桌面运行时（窗口 / 托盘 / 全局快捷键 / 内置 API）开箱即用。
+界面视觉参照 **Mass**（塞壬唱片播放器）：暖白纸面叠 24px 细网格、橄榄绿强调色、1px 直角描边、等宽大写小标签；全界面唯一的圆形控件是播放键。功能结构与交互则参照 **Hydrogen Music** 的资料库布局。项目只保留网易云在线能力，桌面运行时（窗口 / 托盘 / 全局快捷键 / 内置 API）开箱即用。
+
+在此之上有两套「彩蛋皮肤」：播放 Persona 3 Reload 原声时全屏播放器切换为 **P3R 暂停菜单风格**，播放 Mili 的音乐时全屏歌词切换为 **Limbus Company 风格**——两者都基于社区的开源复刻项目还原。
 
 | 首页 | 全屏播放页（暗色） |
 | --- | --- |
@@ -51,6 +53,34 @@ Electron Music 是网易云音乐的第三方桌面客户端。它把完整的�
 - 扫码登录、多账号保存与一键切换、头像下拉菜单
 - 动态强调色前景对比（自动保证浅 / 深色背景上文字可读）
 
+## 彩蛋一：P3R 暂停菜单
+
+播放《Color Your Night》《It's Going Down Now》《Mass Destruction -Reload-》等 Persona 3 Reload 原声时，全屏播放器整体切换为 P3R 的暂停菜单：水下镜头背景、斜体粗字菜单、蓝盘与系统设置页。
+
+**进场**
+
+- 点击进入全屏播放器后先播 `intro` 水下镜头，1.4s 处切到 `loop` 循环背景
+- 背景用 WebGL 合成：视频右侧 256px 是人物遮罩，`01 / MAIN` 巨型字按遮罩亮度**压在人物背后**（`P3rBackdrop.vue`）
+- 菜单八项各自有独立的旋转角、错位量与色阶，入场时整块做模糊淡入；控件（曲目 / 进度）1s 后出现并压在入水画面上
+
+**菜单与设置**
+
+- 三角选择器：几何与缩放公式来自参考项目，选中时整行 `skewX(-12deg) scale(1.28)` 向右弹出
+- 设置页 `SYSTEM` 六个字母逐字 `textPath` 弯曲、沿弧排布，打开时整串绕右上角弧心转入
+- 进入设置：深蓝圆盘铺满 → 设置页用 `clip-path: circle()` 从同一圆心展开；退出：两个圆形镂空张开露出主界面
+- 设置二级页：白色滑条跟随选中行平移（100ms easeOutQuad），中文行名 + 英文小字，ON/OFF 胶囊
+- CONTROL 页：三个可点月相沿弧排开，中间那颗随播放进度从新月渐盈到满月
+
+**素材与性能**
+
+- 原始素材是 4096×2160 的 `intro` / `loop`；无 GPU 硬解时 4K 每秒只能解约 10 帧，因此用 `scripts/transcode-loop.js`（Electron 内跑 canvas + MediaRecorder）转成 2560×1350：
+  `intro-2k.webm`（2× 速）与 `loop-2k-2x60.webm`（2× 速、60fps）。转码必须保持 4096/2160 ≈ 1.896:1 的比例，否则人物会被横向压扁
+- 纹理按 2560×1350 上传，`requestVideoFrameCallback` 驱动、30fps 上限，页面隐藏时暂停解码
+
+## 彩蛋二：Limbus Company 歌词
+
+播放 Mili 的音乐时，全屏歌词切换为 Limbus Company 风格的深紫舞台：黑胶唱片、散落歌词、逐字显示（每字符间隔 0.1s），配色与排版参考 `Limbuslikelrc`。
+
 ## 快速开始
 
 ```bash
@@ -65,7 +95,7 @@ npm run build      # 构建渲染层到 dist/
 npm run dist       # 构建 + electron-builder 打包
 ```
 
-网易云 API 由 Electron 主进程内置启动（`src/electron/services.js`，端口 **36530**），无需额外开服务。
+网易云 API 由 Electron 主进程内置启动（`src/electron/services.js`，端口 **36530**），无需额外开服务。API 需要的临时目录会重定向到应用自己的 `userData/api-tmp`——因为部分环境下系统 `%TEMP%` 不可写，而 `NeteaseCloudMusicApi` 会在模块加载时就 `readFileSync` 其中的 `anonymous_token`。
 
 若希望加速打包、避免从 GitHub 下载 Electron，可使用国内镜像：
 
@@ -77,6 +107,8 @@ npx electron-builder -p never
 
 产物输出到 `release/<version>/`，包含 NSIS 安装包、免安装便携版与 `win-unpacked/` 目录。
 
+> 未签名的可执行文件首次运行会被 Windows SmartScreen 拦截，这是系统策略而非程序缺陷：需要点「更多信息 → 仍要运行」，或改用 `win-unpacked` 压缩包分发，或购买代码签名证书。
+
 > 只调渲染层样式时，也可以单独 `npm run dev` 后在浏览器打开 `http://localhost:5273`。`src/utils/windowApi.js` 在非 Electron 环境下提供 shim，窗口控制变成空实现、播放列表落到 localStorage，页面不会因缺少桥接而崩溃。
 
 ## 技术栈
@@ -84,13 +116,15 @@ npx electron-builder -p never
 - **桌面壳**：Electron 21（Chromium 106）、contextIsolation + preload 桥接
 - **渲染层**：Vue 3、Vue Router、Pinia、Vite 3、SCSS / Dart Sass
 - **播放与网络**：howler.js、axios、NeteaseCloudMusicApi
+- **主题皮肤**：原生 WebGL（P3R 背景合成）、SVG `textPath`（弯曲大字）、CSS `clip-path` / `mask`（圆盘转场）
 - **本地存储**：localStorage（显式持久化管理）、electron-store（主进程设置）
-- **字体**：HarmonyOS Sans SC（400 / 500 / 700 三档子集，woff2）
+- **字体**：HarmonyOS Sans SC（主界面）；Rodin Pro UB / NewRodin Pro DB / Chivo Black Italic（P3R 皮肤）
 
 ## 目录结构
 
 ```
 background.js              主进程入口：无边框窗口、单实例、托盘、快捷键、内置 API
+public/video/              P3R 皮肤素材（intro-2k / loop-2k-2x60 / poster）
 src/
   main.js / App.vue        渲染层入口与全局挂载（弹窗、toast、桌面歌词状态）
   bootstrap.js             应用初始化与持久化挂载
@@ -106,14 +140,22 @@ src/
     share.js               四类分享外链
     persist.js             显式 localStorage 持久化
   store/                   Pinia：player / library / home / search / user / history / settings / ui / download / local
-  components/              TitleBar、MiniPlayer、NowPlaying、CommentPanel、QueuePanel、DownloadPanel、
-                           SongTable、CoverCard、PlaylistManager、CloudView 相关组件等
+  components/
+    P3rPlayer.vue          P3R 全屏播放器：菜单、设置页、月相控件、转场
+    P3rBackdrop.vue        P3R 背景：4096 视频 + 人物遮罩 WebGL 合成「01 / MAIN」巨字
+    P3rComments.vue        P3R 风格评论区
+    LimbusLyrics.vue       Limbus Company 风格歌词
+    TitleBar、MiniPlayer、NowPlaying、CommentPanel、QueuePanel、DownloadPanel、
+    SongTable、CoverCard、PlaylistManager、CloudView 相关组件等
   views/                   Home / Search / Detail / My / Cloud / History / Settings / Login
   router/router.js         路由表
   styles/main.scss         设计令牌、通用样式与主题
-  assets/                  字体、图标、品牌字标
-scripts/                    构建 / 截图 / 回归测试脚本
-shots/                      界面截图与回归产物
+  assets/fonts/            HarmonyOS Sans SC + P3R 皮肤字体
+scripts/
+  transcode-loop.js        把 4K intro/loop 转成 2K 素材（Electron 内 canvas + MediaRecorder）
+  其余为构建 / 截图 / 回归测试脚本
+public/video/transcode.html  转码用的页面（由上面的脚本加载）
+shots/                     界面截图与回归产物
 ```
 
 ## 设计约定
@@ -132,7 +174,7 @@ shots/                      界面截图与回归产物
 
 ## 字体
 
-界面统一用 **HarmonyOS Sans SC**，按三档真实字重加载：400 用于次要信息，500 为正文默认，700 用于标题与当前行歌词。渲染设定为 `font-synthesis: none`、`font-kerning: normal`、`-webkit-font-smoothing: antialiased`。
+主界面统一用 **HarmonyOS Sans SC**，按三档真实字重加载：400 用于次要信息，500 为正文默认，700 用于标题与当前行歌词。渲染设定为 `font-synthesis: none`、`font-kerning: normal`、`-webkit-font-smoothing: antialiased`。
 
 字体做了子集化（GBK 全部汉字 + 拉丁 / 标点 / 全角 / 假名 + 源码实际用字）后压成 woff2，每档约 3.1 MB。需要重新生成时：
 
@@ -143,6 +185,8 @@ python scripts/build-fonts.py "<解压目录>/HarmonyOS Sans/HarmonyOS_Sans_SC"
 
 HarmonyOS Sans 由华为提供，许可允许免费商用，原文见 `src/assets/fonts/LICENSE-HarmonyOS-Sans.txt`。
 
+P3R 皮肤另外用到 Fontworks 的 **Rodin Pro UB / NewRodin Pro DB**、**Skip Std B** 与 **Chivo Black Italic**（`01 / MAIN` 巨字的画布字体）。这些字体取自参考的开源复刻项目，**仅用于本地学习研究，请勿再分发或商用**——正式发布前应替换为可商用字体或自行取得授权。
+
 ## 已知限制
 
 - **网易云风控兜底**：`/song/url/v1` 在部分网络下返回 `-460`（网络环境风险）时，播放内核自动改用旧接口 `/song/url` 重试；两者都失败才提示。
@@ -150,6 +194,7 @@ HarmonyOS Sans 由华为提供，许可允许免费商用，原文见 `src/asset
 - 只实现二维码登录；密码登录已被网易云盾拦截。界面仅简体中文，未做移动端适配（窗口最小 1060×680）。
 - 持久化未用 `pinia-plugin-persistedstate`（模块加载顺序会导致部分 store 静默不落盘），改由 `utils/persist.js` 在 `bootstrap()` 里显式挂载。
 - Pinia 的响应式 Proxy 不能直接过 IPC，传给 `ipcRenderer.invoke` 前需先转成普通对象 / 数组。
+- P3R 皮肤的 2K 素材在无 GPU 硬解的环境里仍会吃掉可观的解码性能（实测约 60fps 上限）；若设备较弱，可把 `public/video` 换成 1080p 版本并相应调整 `src/components/P3rPlayer.vue` 里的 `INTRO_SRC` / `bgVideo`。
 
 ## 截图与回归脚本
 
@@ -167,6 +212,25 @@ MSYS_NO_PATHCONV=1 SHOT_HASH='#/settings' SHOT_NAME=settings npx electron script
 - `test-my-music.js` / `shot-my-dark.js`：资料库分区、详情、空态、歌单管理、暗色布局
 - `test-np-controls.js`：全屏播放器控件在多种尺寸下的居中偏差
 - `test-desktop-lyric.js` / `shot-comments.js` / `test-search-suggest.js` / `test-settings.js` 等：各自模块的交互回归
+
+P3R 皮肤另有一组 CDP 脚本（`scripts/cdp-app-shot.py` + `shots/scene-*.js`），连到运行中的实例上驱动界面并截图，用来逐帧核对转场、控件时序与视频路径。
+
+## 致谢与开源项目
+
+这个项目的界面与两套皮肤都是在别人的开源成果上改动而来，特此列出（按使用方式排序）：
+
+| 项目 | 用途 |
+| --- | --- |
+| [deltea/p3r-pause-menu](https://github.com/deltea/p3r-pause-menu) | **P3R 暂停菜单的复刻实现**，P3R 皮肤几乎全部设计依据：三角选择器几何（`translate(-60,-10) rotate(8,0,100) scale(len*0.5+1.5, 3)`）、`01 / MAIN` 巨字的画布矩阵与配色、4096×2160 intro/loop 视频与右下 256px 人物遮罩的 WebGL 抠像思路、菜单各行的旋转/层叠色阶、设置项胶囊样式。素材与字体同样取自该项目 |
+| [LKornway/Limbuslikelrc](https://github.com/LKornway/Limbuslikelrc) | Limbus Company 风格歌词彩蛋：深紫舞台、黑胶唱片、逐字出现节奏（每字符 0.1s） |
+| [Hydrogen-Music](https://github.com/gyc-12/Hydrogen-Music) | 「我的音乐」资料库的布局与交互结构（两栏、条目列表 + 详情、下载队列） |
+| **Mass**（塞壬唱片播放器） | 主界面的视觉语言：暖白纸面 + 24px 网格、橄榄绿强调、1px 直角描边、等宽小标签 |
+| [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi) | 内置的网易云接口服务（主进程拉起，端口 36530） |
+| [howler.js](https://github.com/goldfire/howler.js) | 音频播放内核 |
+| [Electron](https://github.com/electron/electron) / [Vue 3](https://github.com/vuejs/core) / [Vite](https://github.com/vitejs/vite) / [Pinia](https://github.com/vuejs/pinia) | 桌面壳与渲染层 |
+| HarmonyOS Sans（华为） | 主界面字体，许可见 `src/assets/fonts/LICENSE-HarmonyOS-Sans.txt` |
+
+P3R 与 Persona 3 Reload 的版权归 ATLUS / SEGA，Limbus Company 归 Project Moon。本项目不包含任何游戏本体资源以外的破解内容，仅用于学习交流，请遵守网易云音乐及相关作品的服务条款。
 
 ## 许可
 
