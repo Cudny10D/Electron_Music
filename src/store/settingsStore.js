@@ -140,6 +140,42 @@ export const useSettingsStore = defineStore('settingsStore', {
     // 边狱巴士播报面板
     limbusCharMs: 100,
     limbusShowDisc: true,
+    // 常规
+    uiFont: 'system',
+    autoLaunch: false,
+    autoLaunchMode: 'minimized',
+    gpuAccel: true,
+    disableDpiScale: false,
+    // 系统
+    sleepTimerMinutes: 0,
+    sleepTimerPowerOff: false,
+    // 播放
+    autoPlayOnStart: false,
+    preventSleep: true,
+    rememberProgress: true,
+    doubleClickMode: 'replace',
+    smtc: true,
+    // 下载与缓存
+    downloadQuality: 'exhigh',
+    namingFormat: 'artist-name',
+    folderMode: 'flat',
+    cacheMaxMb: 2048,
+    cacheDir: '',
+    // 桌面歌词
+    dlFont: 'Microsoft YaHei',
+    dlSize: 36,
+    dlWeight: 'normal',
+    dlOutline: true,
+    dlLayout: 'row',
+    dlAlign: 'center',
+    dlPlayedColor: '#e63946',
+    dlIdleColor: '#ffffff',
+    // 工具栏
+    proxyMode: 'none',
+    proxyServer: '',
+    // 更新提示：跳过到这个版本（含）为止；lastSeenVersion 用来判断"刚更新过"
+    updateSkipVersion: '',
+    lastSeenVersion: '',
     // 自定义快捷键：动作 -> Electron accelerator
     shortcutMap: {
       playPause: 'CommandOrControl+Alt+P',
@@ -165,6 +201,18 @@ export const useSettingsStore = defineStore('settingsStore', {
       const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
       const dark = this.theme === 'dark' || (this.theme === 'auto' && prefersDark)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+
+      // 界面字体
+      const fontMap = {
+        system: '',
+        yahei: '"Microsoft YaHei", "PingFang SC", sans-serif',
+        pingfang: '"PingFang SC", "Microsoft YaHei", sans-serif',
+        sourcehan: '"Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif',
+        harmony: '"HarmonyOS Sans SC", "Microsoft YaHei", sans-serif'
+      }
+      const picked = fontMap[this.uiFont]
+      if (picked) document.documentElement.style.setProperty('--font-ui', picked)
+      else document.documentElement.style.removeProperty('--font-ui')
 
       const app = document.getElementById('app')
       if (app) {
@@ -197,6 +245,11 @@ export const useSettingsStore = defineStore('settingsStore', {
         music: { level: this.quality },
         download: { folder: this.downloadFolder, concurrency: this.downloadConcurrency },
         other: {
+          autoLaunch: this.autoLaunch,
+          autoLaunchMode: this.autoLaunchMode,
+          preventSleep: this.preventSleep,
+          proxyMode: this.proxyMode,
+          proxyServer: this.proxyServer,
           quitApp: this.quitApp,
           globalShortcuts: this.globalShortcuts,
           rememberWindow: this.rememberWindow,
@@ -255,6 +308,34 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.disableVideoBg = false
       this.limbusCharMs = 100
       this.limbusShowDisc = true
+      this.updateSkipVersion = ''
+      this.uiFont = 'system'
+      this.autoLaunch = false
+      this.autoLaunchMode = 'minimized'
+      this.gpuAccel = true
+      this.disableDpiScale = false
+      this.sleepTimerMinutes = 0
+      this.sleepTimerPowerOff = false
+      this.autoPlayOnStart = false
+      this.preventSleep = true
+      this.rememberProgress = true
+      this.doubleClickMode = 'replace'
+      this.smtc = true
+      this.downloadQuality = 'exhigh'
+      this.namingFormat = 'artist-name'
+      this.folderMode = 'flat'
+      this.cacheMaxMb = 2048
+      this.cacheDir = ''
+      this.dlFont = 'Microsoft YaHei'
+      this.dlSize = 36
+      this.dlWeight = 'normal'
+      this.dlOutline = true
+      this.dlLayout = 'row'
+      this.dlAlign = 'center'
+      this.dlPlayedColor = '#e63946'
+      this.dlIdleColor = '#ffffff'
+      this.proxyMode = 'none'
+      this.proxyServer = ''
       usePlayerStore().quality = this.quality
       this.apply()
       this.syncRemote()
@@ -295,7 +376,36 @@ export const useSettingsStore = defineStore('settingsStore', {
       'disableVideoBg',
       'limbusCharMs',
       'limbusShowDisc',
-      'shortcutMap'
+      'shortcutMap',
+      'updateSkipVersion',
+      'lastSeenVersion',
+      'uiFont',
+      'autoLaunch',
+      'autoLaunchMode',
+      'gpuAccel',
+      'disableDpiScale',
+      'sleepTimerMinutes',
+      'sleepTimerPowerOff',
+      'autoPlayOnStart',
+      'preventSleep',
+      'rememberProgress',
+      'doubleClickMode',
+      'smtc',
+      'downloadQuality',
+      'namingFormat',
+      'folderMode',
+      'cacheMaxMb',
+      'cacheDir',
+      'dlFont',
+      'dlSize',
+      'dlWeight',
+      'dlOutline',
+      'dlLayout',
+      'dlAlign',
+      'dlPlayedColor',
+      'dlIdleColor',
+      'proxyMode',
+      'proxyServer'
     ]
   }
 })

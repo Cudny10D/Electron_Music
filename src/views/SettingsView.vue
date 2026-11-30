@@ -14,7 +14,9 @@ import { useUiStore } from '../store/uiStore'
 import { useUserStore } from '../store/userStore'
 import api from '../utils/windowApi'
 import Icon from '../components/Icon.vue'
+import MarkdownBlock from '../components/MarkdownBlock.vue'
 import pkg from '../../package.json'
+import changelogRaw from '../../CHANGELOG.md?raw'
 
 const settings = useSettingsStore()
 const history = useHistoryStore()
@@ -22,6 +24,7 @@ const ui = useUiStore()
 const user = useUserStore()
 const router = useRouter()
 const showAccounts = ref(false)
+const changelogOpen = ref(false)
 
 function switchTo(userId) {
   if (String(userId) === String(user.user?.userId)) return
@@ -44,7 +47,8 @@ const SECTIONS = [
   { id: 'download', index: '04', title: '下载', en: 'DOWNLOAD' },
   { id: 'storage', index: '05', title: '存储', en: 'STORAGE' },
   { id: 'shortcuts', index: '06', title: '快捷键', en: 'SHORTCUTS' },
-  { id: 'about', index: '07', title: '关于', en: 'ABOUT' }
+  { id: 'tools', index: '07', title: '工具', en: 'TOOLS' },
+  { id: 'about', index: '08', title: '关于', en: 'ABOUT' }
 ]
 
 const active = ref('appearance')
@@ -171,6 +175,10 @@ function openReleasePage(url) {
   else window.open(url, '_blank')
 }
 
+function previewUpdate() {
+  window.dispatchEvent(new CustomEvent('em:preview-update'))
+}
+
 function resetDevConfig() {
   settings.update({
     p3rCutMs: 3400,
@@ -200,6 +208,19 @@ function prettyAccel(acc) {
   return String(acc || '未设置')
     .replace(/CommandOrControl/gi, 'Ctrl')
     .replace(/\+/g, ' + ')
+}
+
+const shortcutConflicts = ref([])
+const shortcutStatus = computed(() =>
+  shortcutConflicts.value.length
+    ? '被占用：' + shortcutConflicts.value.join(' / ')
+    : '全部注册成功'
+)
+
+async function recheckShortcuts() {
+  const res = await api.recheckShortcuts?.()
+  shortcutConflicts.value = Array.isArray(res?.failed) ? res.failed : []
+  ui.toast(shortcutConflicts.value.length ? '有热键被其它程序占用' : '快捷键已全部注册')
 }
 
 function onRecordKey(ev) {
@@ -236,6 +257,124 @@ function resetShortcuts() {
   })
   api.registerShortcuts?.()
   ui.toast('快捷键已恢复默认')
+}
+
+const sleepTimerHint = computed(() => {
+  if (!settings.sleepTimerMinutes) return '到点自动退出应用；设为 0 关闭'
+  return `约 ${sleepTimerLeft.value} 后退出`
+})
+const sleepTimerLeft = ref('')
+let sleepTimerId = 0
+let sleepDeadline = 0
+
+function fmtLeft(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${s} 秒` : `${s} 秒`
+}
+
+function startSleepTimer(minutes) {
+  clearInterval(sleepTimerId)
+  sleepTimerId = 0
+  sleepTimerLeft.value = ''
+  if (!minutes) return
+  sleepDeadline = Date.now() + minutes * 60000
+  const tick = () => {
+    const left = sleepDeadline - Date.now()
+    sleepTimerLeft.value = fmtLeft(left)
+    if (left <= 0) {
+      clearInterval(sleepTimerId)
+      ui.toast('定时关闭已触发')
+      if (settings.sleepTimerPowerOff) api.powerOff?.()
+      else api.quitNow?.()
+    }
+  }
+  tick()
+  sleepTimerId = setInterval(tick, 1000)
+}
+
+function setSleepTimer(hours, minutes) {
+  const h = hours == null ? Math.floor(settings.sleepTimerMinutes / 60) : Math.max(0, Number(hours) || 0)
+  const m = minutes == null ? settings.sleepTimerMinutes % 60 : Math.max(0, Number(minutes) || 0)
+  const total = h * 60 + m
+  settings.update({ sleepTimerMinutes: total })
+  startSleepTimer(total)
+  ui.toast(total ? '定时关闭已设置' : '定时关闭已取消')
+}
+
+onMounted(() => {
+  if (settings.sleepTimerMinutes) startSleepTimer(settings.sleepTimerMinutes)
+})
+onBeforeUnmount(() => clearInterval(sleepTimerId))
+
+const cacheSize = ref(0)
+const cacheDirPath = ref('')
+const cacheText = computed(() => {
+  if (!cacheDirPath.value) return '未知'
+  const mb = cacheSize.value / 1024 / 1024
+  return `${mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb.toFixed(0) + ' MB'} · ${cacheDirPath.value}`
+})
+
+async function refreshCache() {
+  const res = await api.getCacheInfo?.()
+  if (res?.ok) {
+    cacheSize.value = res.size || 0
+    cacheDirPath.value = res.dir || ''
+  }
+}
+
+async function clearCache() {
+  const res = await api.clearCache?.()
+  if (res?.ok) {
+    ui.toast('缓存已清除')
+    refreshCache()
+  } else {
+    ui.toast('清除失败', 'error')
+  }
+}
+
+function applyProxy(mode) {
+  settings.update({ proxyMode: mode })
+  api.setProxy?.({ mode, server: settings.proxyServer })
+  ui.toast('代理已' + (mode === 'none' ? '关闭' : '应用'))
+}
+
+function setFont(value) {
+  settings.update({ uiFont: value })
+  ui.toast('界面字体已切换')
+}
+
+function toggleAutoLaunch(enabled) {
+  settings.update({ autoLaunch: enabled })
+  api.setAutoLaunch?.({ enabled, mode: settings.autoLaunchMode })
+}
+
+function setAutoLaunchMode(mode) {
+  if (!settings.autoLaunch) return
+  settings.update({ autoLaunchMode: mode })
+  api.setAutoLaunch?.({ enabled: true, mode })
+}
+
+async function pushStartupFlags() {
+  await api.setStartupFlags?.({ gpuAccel: settings.gpuAccel, disableDpiScale: settings.disableDpiScale })
+}
+
+function toggleGpu(enabled) {
+  settings.update({ gpuAccel: enabled })
+  pushStartupFlags()
+  ui.toast('设置已保存，重启后生效')
+}
+
+function toggleDpi(enabled) {
+  settings.update({ disableDpiScale: enabled })
+  pushStartupFlags()
+  ui.toast('设置已保存，重启后生效')
+}
+
+function restartApp() {
+  api.relaunchApp?.()
 }
 
 function pickAccent(value) {
@@ -347,6 +486,8 @@ watch(
 )
 
 onMounted(async () => {
+  refreshCache()
+  recheckShortcuts()
   settings.apply()
   try {
     downloadDir.value = settings.downloadFolder || (await api.getDownloadDir())
@@ -541,6 +682,65 @@ onBeforeUnmount(() => observer?.disconnect())
 
           <div class="row">
             <div class="row__label">
+              界面字体
+              <span class="row__note">只影响界面文字，不影响桌面歌词</span>
+            </div>
+            <div class="row__control">
+              <select class="sel hb-mono" :value="settings.uiFont" @change="setFont($event.target.value)">
+                <option value="system">系统默认</option>
+                <option value="harmony">HarmonyOS Sans</option>
+                <option value="yahei">微软雅黑</option>
+                <option value="pingfang">苹方</option>
+                <option value="sourcehan">思源黑体</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              开机自动运行
+              <span class="row__note">登录 Windows 后自动启动</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.autoLaunch }" @click="toggleAutoLaunch(false)">关</button>
+                <button :class="{ 'is-active': settings.autoLaunch }" @click="toggleAutoLaunch(true)">开</button>
+              </div>
+              <div class="seg" :class="{ 'is-disabled': !settings.autoLaunch }">
+                <button :class="{ 'is-active': settings.autoLaunchMode === 'minimized' }" @click="setAutoLaunchMode('minimized')">最小化</button>
+                <button :class="{ 'is-active': settings.autoLaunchMode === 'foreground' }" @click="setAutoLaunchMode('foreground')">前台</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              开启 GPU 加速
+              <span class="row__note">黑屏 / 花屏时关掉试试，需重启应用</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': settings.gpuAccel }" @click="toggleGpu(true)">开</button>
+                <button :class="{ 'is-active': !settings.gpuAccel }" @click="toggleGpu(false)">关</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              禁用系统缩放比例
+              <span class="row__note">高 DPI 下界面被放大导致模糊时可开启，需重启</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.disableDpiScale }" @click="toggleDpi(false)">关</button>
+                <button :class="{ 'is-active': settings.disableDpiScale }" @click="toggleDpi(true)">开</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
               自定义背景图
               <span class="row__note">铺满窗口并盖一层纸色，保证文字可读</span>
             </div>
@@ -574,6 +774,71 @@ onBeforeUnmount(() => observer?.disconnect())
                 >
                   {{ option.label }}
                 </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              启动时自动播放
+              <span class="row__note">打开应用后自动续播上一次的歌曲</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.autoPlayOnStart }" @click="commit({ autoPlayOnStart: false })">关</button>
+                <button :class="{ 'is-active': settings.autoPlayOnStart }" @click="commit({ autoPlayOnStart: true })">开</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              播放时阻止休眠 / 熄屏
+              <span class="row__note">关闭后系统电源计划照常生效</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.preventSleep }" @click="commit({ preventSleep: false })">关</button>
+                <button :class="{ 'is-active': settings.preventSleep }" @click="commit({ preventSleep: true })">开</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              记住上一次播放进度
+              <span class="row__note">续播时从上次停下的位置继续</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.rememberProgress }" @click="commit({ rememberProgress: false })">关</button>
+                <button :class="{ 'is-active': settings.rememberProgress }" @click="commit({ rememberProgress: true })">开</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              双击单曲时
+              <span class="row__note">决定双击后播放队列怎么变</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': settings.doubleClickMode === 'replace' }" @click="commit({ doubleClickMode: 'replace' })">替换播放列表</button>
+                <button :class="{ 'is-active': settings.doubleClickMode === 'append' }" @click="commit({ doubleClickMode: 'append' })">仅追加单曲</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              系统媒体控制（SMTC）
+              <span class="row__note">让 Windows 媒体浮层显示当前歌曲</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.smtc }" @click="commit({ smtc: false })">关</button>
+                <button :class="{ 'is-active': settings.smtc }" @click="commit({ smtc: true })">开</button>
               </div>
             </div>
           </div>
@@ -689,6 +954,67 @@ onBeforeUnmount(() => observer?.disconnect())
           </div>
 
           <div class="row">
+            <div class="row__label">
+              桌面歌词字体
+              <span class="row__note">独立于界面字体</span>
+            </div>
+            <div class="row__control">
+              <select class="sel hb-mono" :value="settings.dlFont" @change="commit({ dlFont: $event.target.value })">
+                <option value="Microsoft YaHei">微软雅黑</option>
+                <option value="PingFang SC">苹方</option>
+                <option value="SimHei">黑体</option>
+                <option value="KaiTi">楷体</option>
+                <option value="HarmonyOS Sans SC">HarmonyOS Sans</option>
+              </select>
+              <input class="dev-input hb-mono" type="number" min="14" max="96" step="2"
+                     :value="settings.dlSize" @change="commit({ dlSize: Number($event.target.value) })" />
+              <span class="range__value hb-mono">px</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              文字描边
+              <span class="row__note">浅色画面下更易读</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.dlOutline }" @click="commit({ dlOutline: false })">无</button>
+                <button :class="{ 'is-active': settings.dlOutline }" @click="commit({ dlOutline: true })">有描边</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              排版
+              <span class="row__note">横排 / 双行，以及对齐方式</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': settings.dlLayout === 'row' }" @click="commit({ dlLayout: 'row' })">横排</button>
+                <button :class="{ 'is-active': settings.dlLayout === 'stack' }" @click="commit({ dlLayout: 'stack' })">双行</button>
+              </div>
+              <div class="seg">
+                <button :class="{ 'is-active': settings.dlAlign === 'left' }" @click="commit({ dlAlign: 'left' })">左</button>
+                <button :class="{ 'is-active': settings.dlAlign === 'center' }" @click="commit({ dlAlign: 'center' })">中</button>
+                <button :class="{ 'is-active': settings.dlAlign === 'right' }" @click="commit({ dlAlign: 'right' })">右</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              配色
+              <span class="row__note">已播放 / 未播放两段颜色</span>
+            </div>
+            <div class="row__control">
+              <input class="color-mini" type="color" :value="settings.dlPlayedColor" @input="commit({ dlPlayedColor: $event.target.value })" />
+              <input class="color-mini" type="color" :value="settings.dlIdleColor" @input="commit({ dlIdleColor: $event.target.value })" />
+            </div>
+          </div>
+
+          <div class="row">
             <div class="row__label">显示翻译</div>
             <div class="row__control">
               <div class="seg">
@@ -717,6 +1043,51 @@ onBeforeUnmount(() => observer?.disconnect())
           <div class="panel__head">
             <h2 class="panel__title">下载</h2>
             <span class="hb-mono">DOWNLOAD</span>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              下载音质
+              <span class="row__note">与播放音质分开设置，避免下载时占用带宽</span>
+            </div>
+            <div class="row__control row__control--wide">
+              <div class="seg">
+                <button
+                  v-for="q in QUALITIES.slice(0, 4)"
+                  :key="q.value"
+                  :class="{ 'is-active': settings.downloadQuality === q.value }"
+                  @click="commit({ downloadQuality: q.value })"
+                >{{ q.label }}</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              文件命名格式
+              <span class="row__note">下载后写入文件名的规则</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': settings.namingFormat === 'name' }" @click="commit({ namingFormat: 'name' })">歌曲名</button>
+                <button :class="{ 'is-active': settings.namingFormat === 'artist-name' }" @click="commit({ namingFormat: 'artist-name' })">歌手 - 歌曲名</button>
+                <button :class="{ 'is-active': settings.namingFormat === 'name-artist' }" @click="commit({ namingFormat: 'name-artist' })">歌曲名 - 歌手</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              文件分类方式
+              <span class="row__note">下载文件在保存目录里的层级</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': settings.folderMode === 'flat' }" @click="commit({ folderMode: 'flat' })">不分类</button>
+                <button :class="{ 'is-active': settings.folderMode === 'artist' }" @click="commit({ folderMode: 'artist' })">按歌手</button>
+                <button :class="{ 'is-active': settings.folderMode === 'artist-album' }" @click="commit({ folderMode: 'artist-album' })">按歌手 / 专辑</button>
+              </div>
+            </div>
           </div>
 
           <div class="row">
@@ -759,6 +1130,29 @@ onBeforeUnmount(() => observer?.disconnect())
           </div>
 
           <div class="row">
+            <div class="row__label">
+              缓存占用
+              <span class="row__note hb-mono">{{ cacheText }}</span>
+            </div>
+            <div class="row__control">
+              <button class="ghost-btn hb-mono" @click="refreshCache">刷新</button>
+              <button class="ghost-btn hb-mono" @click="clearCache">清除缓存</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              缓存最大占用
+              <span class="row__note">超出后应用会清理旧缓存（重启生效）</span>
+            </div>
+            <div class="row__control">
+              <input class="dev-input hb-mono" type="number" min="256" max="20480" step="256"
+                     :value="settings.cacheMaxMb" @change="commit({ cacheMaxMb: Number($event.target.value) })" />
+              <span class="range__value hb-mono">MB</span>
+            </div>
+          </div>
+
+          <div class="row">
             <div class="row__label">播放历史</div>
             <div class="row__control">
               <span class="hb-mono hb-muted">{{ historyCount }} 条</span>
@@ -798,6 +1192,16 @@ onBeforeUnmount(() => observer?.disconnect())
             </div>
           </div>
 
+          <div class="row">
+            <div class="row__label">
+              热键状态
+              <span class="row__note">{{ shortcutStatus }}</span>
+            </div>
+            <div class="row__control">
+              <button class="ghost-btn hb-mono" @click="recheckShortcuts">重新注册</button>
+            </div>
+          </div>
+
           <div class="keys">
             <div
               v-for="item in SHORTCUT_ACTIONS"
@@ -830,11 +1234,89 @@ onBeforeUnmount(() => observer?.disconnect())
           </div>
         </section>
 
+        <!-- 06.5 工具 -->
+        <section id="sec-tools" class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">工具</h2>
+            <span class="hb-mono">TOOLS</span>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              HTTP 代理
+              <span class="row__note">影响接口与音频请求，改完立即生效</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': settings.proxyMode === 'none' }" @click="applyProxy('none')">不使用</button>
+                <button :class="{ 'is-active': settings.proxyMode === 'system' }" @click="applyProxy('system')">系统代理</button>
+                <button :class="{ 'is-active': settings.proxyMode === 'custom' }" @click="applyProxy('custom')">自定义</button>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="settings.proxyMode === 'custom'" class="row">
+            <div class="row__label">
+              代理地址
+              <span class="row__note">形如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080</span>
+            </div>
+            <div class="row__control row__control--wide">
+              <input class="dev-input hb-mono dev-input--wide" type="text" :value="settings.proxyServer"
+                     placeholder="http://127.0.0.1:7890"
+                     @change="settings.update({ proxyServer: $event.target.value }); applyProxy('custom')" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              开发者模式
+              <span class="row__note">关于页底部连点 7 次也可切换</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': settings.devUnlocked }" @click="settings.update({ devUnlocked: true })">开</button>
+                <button :class="{ 'is-active': !settings.devUnlocked }" @click="settings.update({ devUnlocked: false })">关</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- 07 关于 -->
         <section id="sec-about" class="panel">
           <div class="panel__head">
             <h2 class="panel__title">关于</h2>
             <span class="hb-mono">ABOUT</span>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              定时关闭
+              <span class="row__note">{{ sleepTimerHint }}</span>
+            </div>
+            <div class="row__control">
+              <input class="dev-input hb-mono" type="number" min="0" max="12" step="1"
+                     :value="Math.floor(settings.sleepTimerMinutes / 60)"
+                     @change="setSleepTimer($event.target.value, null)" />
+              <span class="range__value hb-mono">时</span>
+              <input class="dev-input hb-mono" type="number" min="0" max="59" step="1"
+                     :value="settings.sleepTimerMinutes % 60"
+                     @change="setSleepTimer(null, $event.target.value)" />
+              <span class="range__value hb-mono">分</span>
+              <button v-if="settings.sleepTimerMinutes > 0" class="ghost-btn hb-mono" @click="setSleepTimer(0, 0)">取消</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              关闭软件时同时关机
+              <span class="row__note">配合定时关闭使用</span>
+            </div>
+            <div class="row__control">
+              <div class="seg">
+                <button :class="{ 'is-active': !settings.sleepTimerPowerOff }" @click="commit({ sleepTimerPowerOff: false })">关</button>
+                <button :class="{ 'is-active': settings.sleepTimerPowerOff }" @click="commit({ sleepTimerPowerOff: true })">开</button>
+              </div>
+            </div>
           </div>
 
           <div class="row">
@@ -862,6 +1344,22 @@ onBeforeUnmount(() => observer?.disconnect())
               <span v-else-if="updateState.status === 'error'" class="hb-mono">检查失败</span>
               <button class="ghost-btn hb-mono" @click="checkUpdate">检查</button>
             </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              更新日志
+              <span class="row__note">当前版本都改了什么</span>
+            </div>
+            <div class="row__control">
+              <button class="ghost-btn hb-mono" @click="changelogOpen = !changelogOpen">
+                {{ changelogOpen ? '收起' : '查看' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="changelogOpen" class="changelog">
+            <MarkdownBlock :source="changelogRaw" />
           </div>
 
           <div class="row">
@@ -932,6 +1430,16 @@ onBeforeUnmount(() => observer?.disconnect())
                     <span v-else-if="updateState.status === 'current'" class="hb-mono">已是最新</span>
                     <span v-else-if="updateState.status === 'error'" class="hb-mono">检查失败：{{ updateState.note }}</span>
                     <button class="ghost-btn hb-mono" @click="checkUpdate">检查</button>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="row__label">
+                    预览更新浮屏
+                    <span class="row__note">按真实更新提示的样式弹一次，方便调排版</span>
+                  </div>
+                  <div class="row__control">
+                    <button class="ghost-btn hb-mono" @click="previewUpdate">预览</button>
                   </div>
                 </div>
 
@@ -1300,6 +1808,7 @@ onBeforeUnmount(() => observer?.disconnect())
     gap: 3px;
   }
 
+}
 .secret-rows {
   display: grid;
   gap: 8px;
@@ -1359,6 +1868,10 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 }
 
+.changelog {
+  max-height: 420px;
+}
+
 .dev-log {
   max-height: 260px;
   overflow: auto;
@@ -1387,6 +1900,36 @@ onBeforeUnmount(() => observer?.disconnect())
   gap: 12px;
   flex-wrap: wrap;
   padding-top: 6px;
+}
+
+.sel {
+  padding: 7px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.28);
+  background: #fff;
+  color: var(--ink);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  min-width: 132px;
+}
+
+.color-mini {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.28);
+  background: #fff;
+  cursor: pointer;
+}
+
+.dev-input--wide {
+  width: 320px;
+  text-align: left;
+}
+
+.seg.is-disabled {
+  opacity: 0.42;
+  pointer-events: none;
 }
 
 .ghost-btn {
@@ -1435,7 +1978,7 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 }
 
-.dev-panel .dev-input {
+.dev-input {
   width: 96px;
   padding: 7px 10px;
   border: 1px solid rgba(0, 0, 0, 0.28);
@@ -1454,12 +1997,14 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 }
 
-.dev-panel .dev-diag {
+.dev-diag {
   font-size: 11px;
   color: var(--muted);
   letter-spacing: 0.04em;
 }
 
+/* 这些原本属于 .row 的嵌套规则，之前被误插到别的块里，导致说明文字字号/颜色和控制区布局全丢 */
+.row {
   /* 隐藏开关解锁后才出现，用 accent 竖条点一下「这不是普通设置」 */
   &--secret {
     border-left: 2px solid var(--accent);

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import api from '../utils/windowApi'
 import { useSettingsStore } from './settingsStore'
 import { useUiStore } from './uiStore'
-import { resolveStreamUrl, buildFileName } from '../utils/downloadCore'
+import { resolveStreamUrl, buildFileName, buildSubDir } from '../utils/downloadCore'
 
 let seq = 0
 let idleNotified = false
@@ -64,7 +64,9 @@ export const useDownloadStore = defineStore('downloadStore', {
           cover: song.al?.picUrl || song.album?.picUrl || '',
           album: song.al?.name || song.album?.name || '',
           fileName: buildFileName(song),
-          quality: level,
+          subDir: buildSubDir(song),
+          level: settings.downloadQuality || level,
+          quality: settings.downloadQuality || level,
           dir,
           // 写进音乐文件的元数据（ID3 标签 + 歌词 + 评论关联 id）
           meta: {

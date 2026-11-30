@@ -13,7 +13,25 @@ contextBridge.exposeInMainWorld('windowApi', {
   // 设置
   secretEncrypt: (text) => ipcRenderer.invoke('secret-encrypt', text),
   secretDecrypt: (payload) => ipcRenderer.invoke('secret-decrypt', payload),
+  setAutoLaunch: (payload) => ipcRenderer.invoke('app-autolaunch', payload),
+  setPowerBlock: (enabled) => ipcRenderer.invoke('power-block', enabled),
+  setProxy: (payload) => ipcRenderer.invoke('set-proxy', payload),
+  getCacheInfo: () => ipcRenderer.invoke('cache-info'),
+  clearCache: () => ipcRenderer.invoke('cache-clear'),
+  setStartupFlags: (flags) => ipcRenderer.invoke('set-startup-flags', flags),
+  relaunchApp: () => ipcRenderer.invoke('relaunch-app'),
+  powerOff: () => ipcRenderer.invoke('power-off'),
+  quitNow: () => ipcRenderer.invoke('quit-app'),
+  downloadUpdate: (payload) => ipcRenderer.invoke('update-download', payload),
+  cancelUpdate: (id) => ipcRenderer.invoke('update-cancel', id),
+  installUpdate: (file) => ipcRenderer.invoke('update-install', file),
+  onUpdateProgress: (cb) => {
+    const handler = (_e, data) => cb(data)
+    ipcRenderer.on('update-progress', handler)
+    return () => ipcRenderer.off('update-progress', handler)
+  },
   registerShortcuts: () => ipcRenderer.send('register-shortcuts'),
+  recheckShortcuts: () => ipcRenderer.invoke('recheck-shortcuts'),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   devOpenLog: () => ipcRenderer.invoke('dev-open-log'),
   devOpenDataDir: () => ipcRenderer.invoke('dev-open-data-dir'),

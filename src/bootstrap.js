@@ -10,7 +10,7 @@ import { useDownloadStore } from './store/downloadStore'
 import { useLocalStore } from './store/localStore'
 import { attachPersist } from './utils/persist'
 import { initSecretStore } from './utils/secretStore'
-import { initPlayerBridge, restoreLast } from './utils/player'
+import { initPlayerBridge, maybeAutoPlayOnStart, restoreLast } from './utils/player'
 import { getLikelist, getUserProfile } from './api/user'
 
 export async function bootstrap() {
@@ -62,6 +62,10 @@ export async function bootstrap() {
 
   initPlayerBridge()
   await restoreLast()
+  // 代理 / 开机自启 / 防休眠等主进程侧设置，启动时同步一次
+  api.setProxy?.({ mode: settings.proxyMode, server: settings.proxyServer })
+  api.setAutoLaunch?.({ enabled: settings.autoLaunch, mode: settings.autoLaunchMode })
+  maybeAutoPlayOnStart()
 
   if (isLogin()) {
     try {

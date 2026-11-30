@@ -76,6 +76,9 @@ module.exports = function registerShortcuts(win) {
     }
   })
 
+  // 把注册失败的组合回报给渲染层（设置页显示"热键被占用"）
+  try { registerShortcuts.lastFailed = failed.map((f) => f.accelerator) } catch (_) {}
+
   // 某些系统/安全软件会拦下全局热键注册；窗口内仍要能用快捷键
   if (failed.length) {
     fallbackHandler = (event, input) => {

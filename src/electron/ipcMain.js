@@ -211,7 +211,229 @@ ipcMain.handle('open-external', async (_e, url) => {
   return { ok: true }
 })
 
+/* ---------- 常规 / 系统 / 工具 ---------- */
+
+// 开机自启（Windows 走注册表 Run 项）
+ipcMain.handle('app-autolaunch', (_e, { enabled, mode }) => {
+  const { app } = require('electron')
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: !!enabled,
+      openAsHidden: mode === 'minimized',
+      args: mode === 'minimized' ? ['--hidden'] : []
+    })
+    return { ok: true, actual: app.getLoginItemSettings().openAtLogin }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+// 播放时阻止系统休眠 / 熄屏
+let sleepBlocker = null
+ipcMain.handle('power-block', (_e, enabled) => {
+  const { powerSaveBlocker } = require('electron')
+  try {
+    if (enabled) {
+      if (!sleepBlocker || !powerSaveBlocker.isStarted(sleepBlocker)) {
+        sleepBlocker = powerSaveBlocker.start('prevent-display-sleep')
+      }
+    } else if (sleepBlocker) {
+      powerSaveBlocker.stop(sleepBlocker)
+      sleepBlocker = null
+    }
+    return { ok: true, active: sleepBlocker ? powerSaveBlocker.isStarted(sleepBlocker) : false }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+// 代理
+ipcMain.handle('set-proxy', async (_e, { mode, server }) => {
+  const { session } = require('electron')
+  try {
+    if (!mode || mode === 'none') await session.defaultSession.setProxy({ mode: 'direct' })
+    else if (mode === 'system') await session.defaultSession.setProxy({ mode: 'system' })
+    else await session.defaultSession.setProxy({ mode: 'fixed_servers', proxyRules: server || '' })
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+// 缓存：目录、体积、清理
+function appCacheDir() {
+  const { app } = require('electron')
+  try {
+    return app.getPath('sessionData')
+  } catch (_) {
+    return app.getPath('userData')
+  }
+}
+
+function dirSize(dir, depth = 0) {
+  let total = 0
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name)
+      let st
+      try { st = fs.statSync(full) } catch { continue }
+      if (st.isDirectory()) {
+        if (depth < 4) total += dirSize(full, depth + 1)
+      } else {
+        total += st.size
+      }
+    }
+  } catch (_) {}
+  return total
+}
+
+ipcMain.handle('cache-info', () => {
+  const { app } = require('electron')
+  try {
+    const dir = appCacheDir()
+    return { ok: true, dir, size: dirSize(dir), userData: app.getPath('userData') }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('cache-clear', async () => {
+  const { session, app } = require('electron')
+  try {
+    await session.defaultSession.clearCache()
+    await session.defaultSession.clearStorageData({ storages: ['shadercache', 'serviceworkers'] })
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+// GPU / DPI 开关：写进 userData 下的启动标志，下次启动由 background.js 读取
+ipcMain.handle('set-startup-flags', (_e, flags) => {
+  const { app } = require('electron')
+  try {
+    const file = path.join(app.getPath('userData'), 'startup-flags.json')
+    fs.writeFileSync(file, JSON.stringify(flags || {}, null, 2), 'utf8')
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('relaunch-app', () => {
+  const { app } = require('electron')
+  app.relaunch()
+  app.exit(0)
+})
+
+// 定时关闭 / 关机
+ipcMain.handle('power-off', () => {
+  const { exec } = require('child_process')
+  try {
+    exec('shutdown /s /t 0')
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('quit-app', () => {
+  require('electron').app.quit()
+})
+
+/* ---------- 自动更新：下载 + 安装 ---------- */
+
+const updateDownloads = new Map()
+let updateSeq = 0
+
+ipcMain.handle('update-download', async (e, { url, fileName }) => {
+  const { app } = require('electron')
+  if (!url) return { ok: false, error: '缺少下载地址' }
+  const id = ++updateSeq
+  const dir = path.join(app.getPath('temp'), 'electron-music-updates')
+  try { fs.mkdirSync(dir, { recursive: true }) } catch (_) {}
+  const name = String(fileName || 'update.exe').replace(/[\\/:*?"<>|]/g, '_')
+  const file = path.join(dir, name)
+  const job = { canceled: false }
+  updateDownloads.set(id, job)
+
+  const send = (payload) => {
+    try { e.sender.send('update-progress', { id, ...payload }) } catch (_) {}
+  }
+
+  // 异步跑，进度用事件推回渲染层
+  ;(async () => {
+    try {
+      const res = await axios.get(url, {
+        responseType: 'stream',
+        timeout: 300000,
+        maxRedirects: 5,
+        headers: { 'User-Agent': 'Mozilla/5.0 Electron-Music-Updater' }
+      })
+      const total = Number(res.headers['content-length']) || 0
+      let received = 0
+      let last = 0
+      const writer = fs.createWriteStream(file)
+      res.data.on('data', (chunk) => {
+        if (job.canceled) { res.data.destroy(); return }
+        received += chunk.length
+        const now = Date.now()
+        if (now - last > 120) {
+          last = now
+          send({ phase: 'progress', received, total })
+        }
+      })
+      res.data.pipe(writer)
+      writer.on('finish', () => {
+        updateDownloads.delete(id)
+        send({ phase: 'done', received, total, file })
+      })
+      writer.on('error', (err) => {
+        updateDownloads.delete(id)
+        send({ phase: 'error', error: err.message })
+      })
+    } catch (err) {
+      updateDownloads.delete(id)
+      send({ phase: 'error', error: err.message })
+    }
+  })()
+
+  return { ok: true, id }
+})
+
+ipcMain.handle('update-cancel', (_e, id) => {
+  const job = updateDownloads.get(id)
+  if (job) job.canceled = true
+  updateDownloads.delete(id)
+  return { ok: true }
+})
+
+ipcMain.handle('update-install', async (_e, file) => {
+  const { app, shell } = require('electron')
+  try {
+    if (!file || !fs.existsSync(file)) return { ok: false, error: '安装包不存在，请重新下载' }
+    // 交给系统执行安装包，然后退出，让安装程序覆盖当前版本
+    const child = require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' })
+    child.unref()
+    setTimeout(() => app.quit(), 600)
+    return { ok: true }
+  } catch (err) {
+    // spawn 失败时退回用默认方式打开
+    try {
+      await shell.openPath(file)
+      setTimeout(() => app.quit(), 800)
+      return { ok: true, fallback: true }
+    } catch (err2) {
+      return { ok: false, error: err2.message }
+    }
+  }
+})
+
 ipcMain.on('register-shortcuts', () => registerShortcuts(win))
+ipcMain.handle('recheck-shortcuts', () => {
+  registerShortcuts(win)
+  return { failed: registerShortcuts.lastFailed || [] }
+})
 
   ipcMain.on('app-quit', () => quitApp())
 
@@ -433,7 +655,7 @@ ipcMain.on('register-shortcuts', () => registerShortcuts(win))
     try { job.writer?.destroy?.() } catch (err) {}
   })
 
-  ipcMain.handle('download-song', async (e, { url, fileName, dir, taskId, meta }) => {
+  ipcMain.handle('download-song', async (e, { url, fileName, dir, taskId, meta, subDir }) => {
     const id = String(taskId ?? '')
     let filePath = null
     try {
@@ -442,12 +664,15 @@ ipcMain.on('register-shortcuts', () => registerShortcuts(win))
       fs.mkdirSync(target, { recursive: true })
 
       const safeName = String(fileName || 'track.mp3').replace(/[\\/:*?"<>|]/g, '_')
-      filePath = path.join(target, safeName)
+      // 按「文件分类方式」落到子目录里；没有则平铺
+      const targetDir = subDir ? path.join(dir, String(subDir).replace(/[\\/:*?"<>|]/g, '_')) : dir
+      try { fs.mkdirSync(targetDir, { recursive: true }) } catch (_) {}
+      filePath = path.join(targetDir, safeName)
       // 同名文件自动加序号，不覆盖
       let index = 1
       while (fs.existsSync(filePath)) {
         const ext = path.extname(safeName)
-        filePath = path.join(target, `${path.basename(safeName, ext)} (${index++})${ext}`)
+        filePath = path.join(targetDir, `${path.basename(safeName, ext)} (${index++})${ext}`)
       }
 
       const controller = new AbortController()

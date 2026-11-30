@@ -83,7 +83,8 @@
   --on-accent: #f7f6f2;
   --danger: #8c3f2b;
 
-  --font-sans: 'HarmonyOS Sans SC', 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* --font-ui 由设置里的「界面字体」覆盖（settingsStore.apply） */
+  --font-sans: var(--font-ui, 'HarmonyOS Sans SC'), 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-display: var(--font-sans);
   --font-text: var(--font-sans);
   --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;

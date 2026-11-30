@@ -75,19 +75,28 @@
       -webkit-app-region: no-drag;
     }
     .line {
-      font-size: 16px; line-height: 1.45;
+      font-family: var(--dl-font, 'Microsoft YaHei');
+      font-size: calc(var(--dl-size, 34px) * 0.62);
+      line-height: 1.45;
       color: var(--muted);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       transition: color 0.28s ease, opacity 0.28s ease, transform 0.28s ease, font-size 0.28s ease;
       opacity: 0.5;
     }
-    .line.prev { opacity: 0.62; font-size: 14px; }
-    .line.next { opacity: 0.62; font-size: 14px; }
+    .line.prev, .line.next { opacity: 0.62; font-size: calc(var(--dl-size, 34px) * 0.5); }
     .line.active {
-      color: var(--accent); opacity: 1;
-      font-size: 19px; font-weight: 700;
+      color: var(--dl-played, var(--accent)); opacity: 1;
+      font-size: var(--dl-size, 34px);
+      font-weight: var(--dl-weight, 700);
+      text-shadow: var(--dl-shadow, none);
       transform: translateX(2px);
     }
+    /* 对齐方式 */
+    body.align-left .line { text-align: left; }
+    body.align-right .line { text-align: right; }
+    /* 双行排版：当前行占满，前后行排成两列 */
+    body.stack .lines { gap: 2px; }
+    body.stack .line { white-space: normal; }
     .empty {
       font-size: 13px; color: var(--muted); text-align: center;
     }
@@ -161,9 +170,28 @@
         $lines.appendChild(frag)
       }
 
+      // 样式跟随主窗口推送的设置为准
+      function applyStyle(style) {
+        if (!style) return
+        const root = document.documentElement
+        const font = style.fontFamily || 'Microsoft YaHei'
+        const size = Math.max(14, Math.min(96, Number(style.size) || 34))
+        root.style.setProperty('--dl-font', '"' + font + '", "Microsoft YaHei", sans-serif')
+        root.style.setProperty('--dl-size', size + 'px')
+        root.style.setProperty('--dl-weight', style.bold ? '700' : '400')
+        root.style.setProperty('--dl-played', style.playedColor || '#e63946')
+        root.style.setProperty('--dl-idle', style.idleColor || '#9aa0aa')
+        root.style.setProperty('--dl-shadow', style.outline === false ? 'none' :
+          '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000')
+        document.body.classList.toggle('stack', style.layout === 'stack')
+        document.body.classList.toggle('align-left', style.align === 'left')
+        document.body.classList.toggle('align-right', style.align === 'right')
+      }
+
       // 主窗口推送歌词状态
       api.onData && api.onData(function (data) {
         if (!data) return
+        applyStyle(data.style)
         document.body.classList.toggle('light', !!data.light)
         $song.textContent = data.songName ? '♪ ' + data.songName : '桌面歌词 · 未播放'
         currentLines = Array.isArray(data.lines) ? data.lines : []

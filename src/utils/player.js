@@ -59,6 +59,11 @@ function syncTray(playing) {
 
 function updateMediaSession(song) {
   if (!('mediaSession' in navigator) || !song) return
+  // 设置里关掉「系统媒体控制」就清空元数据
+  if (!settings.smtc) {
+    try { navigator.mediaSession.metadata = null } catch (err) {}
+    return
+  }
   const artists = (song.ar || []).map((a) => a.name).join(' / ')
   navigator.mediaSession.metadata = new MediaMetadata({
     title: song.name,
@@ -85,6 +90,7 @@ function playUrl(url, autoplay = true) {
     onplay() {
       player.playing = true
       player.loading = false
+      if (settings.preventSleep) api.setPowerBlock?.(true)
       if (settings.crossfade) {
         howl.volume(0)
         howl.fade(0, player.volume, 420)
@@ -96,11 +102,13 @@ function playUrl(url, autoplay = true) {
     },
     onpause() {
       player.playing = false
+      api.setPowerBlock?.(false)
       stopTicker()
       syncTray(false)
     },
     onstop() {
       player.playing = false
+      api.setPowerBlock?.(false)
       stopTicker()
       syncTray(false)
     },
@@ -109,6 +117,15 @@ function playUrl(url, autoplay = true) {
     },
     onload() {
       player.loading = false
+      // 恢复上次进度（只在同一首歌上生效）
+      if (pendingSeek && pendingSeek.progress > 3) {
+        const target = pendingSeek.progress
+        const songId = pendingSeek.songId
+        pendingSeek = null
+        if (!songId || String(songId) === String(player.songId)) {
+          try { howl.seek(target) } catch (err) {}
+        }
+      }
       try {
         player.duration = howl.duration() || 0
       } catch (err) {
@@ -405,6 +422,9 @@ export function isLiked(song) {
 }
 
 /** 还原上次播放列表（不自动播放） */
+// 记住进度的临时变量：等音频真正加载后再 seek
+let pendingSeek = null
+
 export async function restoreLast() {
   const last = await api.getLastPlaylist()
   if (!last?.songList?.length) return
@@ -412,7 +432,23 @@ export async function restoreLast() {
   player.currentIndex = last.currentIndex ?? 0
   player.listInfo = last.listInfo ?? null
   player.songId = player.currentSong?.id ?? null
+  // 记住上一次播放进度（同歌曲续播）
+  if (settings.rememberProgress && last.songId && last.progress > 3) {
+    player.progress = last.progress
+    pendingSeek = { songId: last.songId, progress: last.progress }
+  }
   if (player.playMode === 3) buildShuffled()
+}
+
+/** 启动时按设置自动续播 */
+export async function maybeAutoPlayOnStart() {
+  if (!settings.autoPlayOnStart) return
+  if (!player.songId) return
+  try {
+    await playAt(player.currentIndex, false)
+  } catch (err) {
+    // 忽略：启动自动播放失败不该影响界面
+  }
 }
 
 /** 注册托盘 / 全局快捷键 / 退出保存 */
@@ -446,7 +482,10 @@ export function initPlayerBridge() {
         JSON.stringify({
           songList: player.songList,
           currentIndex: player.currentIndex,
-          listInfo: player.listInfo
+          listInfo: player.listInfo,
+          // 记住进度用：上次播到哪、播到第几秒
+          songId: player.songId,
+          progress: player.progress
         })
       )
     }

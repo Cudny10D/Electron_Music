@@ -7,6 +7,7 @@ import NowPlaying from './components/NowPlaying.vue'
 import QueuePanel from './components/QueuePanel.vue'
 import DownloadPanel from './components/DownloadPanel.vue'
 import ToastHost from './components/ToastHost.vue'
+import UpdateNotice from './components/UpdateNotice.vue'
 import AddToPlaylistDialog from './components/AddToPlaylistDialog.vue'
 import { useUiStore } from './store/uiStore'
 import { usePlayerStore } from './store/playerStore'
@@ -14,11 +15,95 @@ import { useSettingsStore } from './store/settingsStore'
 import { toggle } from './utils/player'
 import api from './utils/windowApi'
 import { isCreditLine } from './utils/lyric'
+import { compareVersion, fetchLatestRelease, fetchReleaseFor, normalizeVersion, pickInstallerAsset, sectionForVersion } from './utils/updates'
+import pkg from '../package.json'
 
 const ui = useUiStore()
 const player = usePlayerStore()
 const settings = useSettingsStore()
 const route = useRoute()
+
+/* ---- 更新提示 ---- */
+const currentVersion = normalizeVersion(pkg.version)
+const notice = ref(null) // { mode, version, current, body, url }
+let updateTimer = 0
+
+function dismissNotice(payload) {
+  if (payload && payload.skip && notice.value) {
+    // 勾了"下个版本前不再提醒"：把当前最新版记为已跳过
+    settings.update({ updateSkipVersion: notice.value.version })
+  }
+  notice.value = null
+}
+
+function goUpdate(payload) {
+  const url = notice.value?.url
+  if (payload && payload.skip && notice.value) {
+    settings.update({ updateSkipVersion: notice.value.version })
+  }
+  notice.value = null
+  if (url) api.openExternal ? api.openExternal(url) : window.open(url, '_blank')
+}
+
+// 开发者面板里的「预览更新浮屏」按钮
+function previewNotice() {
+  notice.value = {
+    mode: 'available',
+    version: '9.9.9',
+    current: currentVersion,
+    body: '## 新增：预览标题\n\n- 真实更新时会显示 **这个版本** 的更新内容\n- 勾选下方选项可跳过到这个版本之前\n- 想关闭直接点 `取消`\n\n## 修复\n\n- 示例条目：编号与实际 release 正文一致即可',
+    url: 'https://github.com/Cudny10D/Electron_Music/releases',
+    asset: { name: 'Electron Music Setup 9.9.9.exe', url: '', size: 94 * 1024 * 1024 }
+  }
+}
+
+function installDownloaded(file) {
+  api.installUpdate?.(file)
+  notice.value = null
+}
+
+async function checkUpdateOnStart() {
+  // 刚更新完：优先展示"这个版本改了什么"
+  const seen = normalizeVersion(settings.lastSeenVersion)
+  const jumped = seen ? compareVersion(currentVersion, seen) : 0
+  if (seen && jumped > 0) {
+    settings.update({ lastSeenVersion: currentVersion })
+    try {
+      const rel = await fetchReleaseFor(currentVersion)
+      notice.value = {
+        mode: 'updated',
+        version: currentVersion,
+        current: currentVersion,
+        // 更新后优先展示该版本自己的说明；取不到再退回 latest 正文
+        body: sectionForVersion(rel.body, currentVersion) || rel.body || '',
+        url: rel.url
+      }
+      return
+    } catch (err) {
+      notice.value = { mode: 'updated', version: currentVersion, current: currentVersion, body: '', url: '' }
+      return
+    }
+  }
+  if (!seen) settings.update({ lastSeenVersion: currentVersion })
+
+  try {
+    const rel = await fetchLatestRelease()
+    if (compareVersion(rel.version, currentVersion) <= 0) return
+    // 勾过"下个版本前不再提醒"：只有比记录版本更高才继续提醒
+    const skip = normalizeVersion(settings.updateSkipVersion)
+    if (skip && compareVersion(rel.version, skip) <= 0) return
+    notice.value = {
+      mode: 'available',
+      version: rel.version,
+      current: currentVersion,
+      body: sectionForVersion(rel.body, rel.version),
+      url: rel.url,
+      asset: pickInstallerAsset(rel)
+    }
+  } catch (err) {
+    // 网络不通就安静跳过，不打扰
+  }
+}
 const bodyRef = ref(null)
 
 /* ---- 桌面歌词：把播放状态推给独立浮窗 ---- */
@@ -38,6 +123,17 @@ function pushDesktopLyric() {
     songName: song ? `${song.name}${song.ar?.length ? ' · ' + song.ar.map((a) => a.name).join('/') : ''}` : '',
     lines: shown.map((l) => ({ text: l.text, time: l.time })),
     index,
+    // 桌面歌词外观（设置 → 歌词）
+    style: {
+      fontFamily: settings.dlFont,
+      size: settings.dlSize,
+      bold: settings.dlWeight === 'bold',
+      outline: settings.dlOutline,
+      layout: settings.dlLayout,
+      align: settings.dlAlign,
+      playedColor: settings.dlPlayedColor,
+      idleColor: settings.dlIdleColor
+    },
     light: document.documentElement.dataset.theme !== 'dark'
   })
 }
@@ -88,7 +184,13 @@ function onKeydown(event) {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('em:preview-update', previewNotice)
+  window.addEventListener('keydown', onKeydown)
+  // 启动 2.5s 后自动查一次更新（不阻塞首屏、失败静默）
+  clearTimeout(updateTimer)
+  updateTimer = window.setTimeout(checkUpdateOnStart, 2500)
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
@@ -129,6 +231,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   </Transition>
 
   <ToastHost />
+  <UpdateNotice
+    v-if="notice"
+    :mode="notice.mode"
+    :version="notice.version"
+    :current="notice.current"
+    :body="notice.body"
+    :url="notice.url"
+    :asset="notice.asset || null"
+    @close="dismissNotice"
+    @update="goUpdate"
+    @install="installDownloaded"
+  />
 </template>
 
 <style scoped>

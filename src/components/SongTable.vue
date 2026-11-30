@@ -8,6 +8,7 @@ import { downloadSong } from '../utils/download'
 import { copyShare } from '../utils/share'
 import api from '../utils/windowApi'
 import { useUiStore } from '../store/uiStore'
+import { useSettingsStore } from '../store/settingsStore'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -25,6 +26,7 @@ const emit = defineEmits(['remove', 'selection-change'])
 const router = useRouter()
 const player = usePlayerStore()
 const ui = useUiStore()
+const settings = useSettingsStore()
 
 const selected = ref([])
 const allSelected = computed(() => props.songs.length > 0 && selected.value.length === props.songs.length)
@@ -71,6 +73,23 @@ function play(index) {
 }
 
 function onRowClick(index) {
+  const song = props.songs[index]
+  if (!song) return
+  // 「双击单曲时」设置：append = 只把这首追加到现有队列，不动原列表
+  if (settings.doubleClickMode === 'append' && player.songList !== props.songs) {
+    if (song.playable === false) {
+      ui.toast(song.reason || '该歌曲暂不可播放')
+      return
+    }
+    const exists = player.songList.findIndex((s2) => s2.id === song.id)
+    if (exists >= 0) {
+      playAt(exists)
+      return
+    }
+    player.songList = [...player.songList, song]
+    playAt(player.songList.length - 1)
+    return
+  }
   play(index)
 }
 
