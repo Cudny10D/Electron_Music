@@ -47,6 +47,25 @@ const __path = require('path')
   } catch (_) {}
 })()
 
+
+// GPU 加速 / 系统缩放开关：设置页写 userData/startup-flags.json，这里在 app ready 前读取
+;(function applyStartupFlags() {
+  try {
+    const { app } = require('electron')
+    const file = __path.join(app.getPath('userData'), 'startup-flags.json')
+    if (!__fs.existsSync(file)) return
+    const flags = JSON.parse(__fs.readFileSync(file, 'utf8') || '{}')
+    if (flags.gpuAccel === false) {
+      app.disableHardwareAcceleration()
+      app.commandLine.appendSwitch('disable-gpu')
+    }
+    if (flags.disableDpiScale) {
+      app.commandLine.appendSwitch('force-device-scale-factor', '1')
+      app.commandLine.appendSwitch('high-dpi-support', '1')
+    }
+  } catch (_) {}
+})()
+
 // ⚠️ 必须在任何模块之前执行：NeteaseCloudMusicApi/util/request.js 在模块顶层就
 //    fs.readFileSync(path.resolve(os.tmpdir(), 'anonymous_token'))
 // 之后再改 process.env.TEMP 已经晚了。临时目录不可写时这里直接抛 ENOENT。
