@@ -16,6 +16,7 @@ import api from '../utils/windowApi'
 import Icon from '../components/Icon.vue'
 import MarkdownBlock from '../components/MarkdownBlock.vue'
 import pkg from '../../package.json'
+import { compareVersion, releaseVersion } from '../utils/updates'
 import changelogRaw from '../../CHANGELOG.md?raw'
 
 const settings = useSettingsStore()
@@ -148,7 +149,7 @@ async function checkUpdate() {
     })
     if (!res.ok) throw new Error('HTTP ' + res.status)
     const data = await res.json()
-    const latest = String(data.tag_name || '').replace(/^v/i, '')
+    const latest = releaseVersion(data)
     const url = data.html_url || 'https://github.com/Cudny10D/Electron_Music/releases'
     const note = (data.name || data.tag_name || '').trim()
     const newer = compareVersion(latest, version.value) > 0
@@ -159,15 +160,7 @@ async function checkUpdate() {
   }
 }
 
-function compareVersion(a, b) {
-  const pa = String(a).split(/[.\-]/).map((n) => parseInt(n, 10) || 0)
-  const pb = String(b).split(/[.\-]/).map((n) => parseInt(n, 10) || 0)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
-    const d = (pa[i] || 0) - (pb[i] || 0)
-    if (d) return d
-  }
-  return 0
-}
+
 
 function openReleasePage(url) {
   if (!url) return
@@ -1341,7 +1334,7 @@ onBeforeUnmount(() => observer?.disconnect())
               </template>
               <span v-else-if="updateState.status === 'current'" class="hb-mono">已是最新</span>
               <span v-else-if="updateState.status === 'checking'" class="hb-mono">检查中…</span>
-              <span v-else-if="updateState.status === 'error'" class="hb-mono">检查失败</span>
+              <span v-else-if="updateState.status === 'error'" class="hb-mono dev-update__err">检查失败：{{ updateState.note }}</span>
               <button class="ghost-btn hb-mono" @click="checkUpdate">检查</button>
             </div>
           </div>
@@ -1883,6 +1876,14 @@ onBeforeUnmount(() => observer?.disconnect())
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.dev-update__err {
+  color: #a93226;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dev-update {

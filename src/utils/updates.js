@@ -6,16 +6,20 @@
 const API = 'https://api.github.com/repos/Cudny10D/Electron_Music/releases/latest'
 const FALLBACK_URL = 'https://github.com/Cudny10D/Electron_Music/releases'
 
+/**
+ * 把任意写法的版本号拆成数字数组。
+ * tag 可能被写成 `v1,0,4`、`v1.0.4-beta`、`release-1.0.4` 之类，
+ * 所以直接抽所有数字段，比按点切分稳。
+ */
+export function parseVersion(v) {
+  const nums = String(v || '').match(/\d+/g)
+  return nums ? nums.map((n) => parseInt(n, 10)) : []
+}
+
 /** a > b 返回正数，相等返回 0 */
 export function compareVersion(a, b) {
-  const pa = String(a || '')
-    .replace(/^v/i, '')
-    .split(/[.\-+]/)
-    .map((n) => parseInt(n, 10) || 0)
-  const pb = String(b || '')
-    .replace(/^v/i, '')
-    .split(/[.\-+]/)
-    .map((n) => parseInt(n, 10) || 0)
+  const pa = parseVersion(a)
+  const pb = parseVersion(b)
   for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
     const d = (pa[i] || 0) - (pb[i] || 0)
     if (d) return d
@@ -23,12 +27,58 @@ export function compareVersion(a, b) {
   return 0
 }
 
+/** 统一成 `1.0.4` 这种点分形式；解析不出数字就原样返回 */
 export function normalizeVersion(v) {
-  return String(v || '').replace(/^v/i, '').trim()
+  const parts = parseVersion(v)
+  return parts.length ? parts.join('.') : String(v || '').trim()
 }
 
-/** 取最新 release；失败抛错，调用方自己决定要不要提示 */
+/** 从 release 的 name / tag_name 里挑一个像版本号的值 */
+export function releaseVersion(release) {
+  const candidates = [release?.name, release?.tag_name]
+  for (const raw of candidates) {
+    const parts = parseVersion(raw)
+    // 至少三段（1.0.4），避免把 "v1" 这种当成版本
+    if (parts.length >= 2) return parts.join('.')
+  }
+  return normalizeVersion(release?.tag_name || release?.name || '')
+}
+
+const ATOM = 'https://github.com/Cudny10D/Electron_Music/releases.atom'
+
+/**
+ * GitHub API 有速率限制（未认证 60 次/小时，反复启动检查很容易撞上 403）。
+ * 这里退到 releases.atom —— 没有限流，能拿到版本号与链接，只是没有 assets。
+ */
+async function fetchLatestFromAtom() {
+  const res = await fetch(ATOM, { cache: 'no-store' })
+  if (!res.ok) throw new Error('atom HTTP ' + res.status)
+  const xml = await res.text()
+  const entry = xml.split('<entry>')[1] || ''
+  const title = (entry.match(/<title>([^<]+)<\/title>/) || [])[1] || ''
+  const link = (entry.match(/<link[^>]+href="([^"]+)"/) || [])[1] || FALLBACK_URL
+  return {
+    version: normalizeVersion(title),
+    url: link,
+    name: title,
+    body: '',
+    publishedAt: '',
+    assets: [],
+    viaAtom: true
+  }
+}
+
+/** 取最新 release；API 失败时退到 atom feed */
 export async function fetchLatestRelease() {
+  try {
+    return await fetchLatestFromApi()
+  } catch (err) {
+    return fetchLatestFromAtom()
+  }
+}
+
+/** 只走 API（需要 assets 下载安装包时用） */
+export async function fetchLatestFromApi() {
   const res = await fetch(API, {
     headers: { Accept: 'application/vnd.github+json' },
     cache: 'no-store'
@@ -36,7 +86,7 @@ export async function fetchLatestRelease() {
   if (!res.ok) throw new Error('HTTP ' + res.status)
   const data = await res.json()
   return {
-    version: normalizeVersion(data.tag_name || data.name),
+    version: releaseVersion(data),
     url: data.html_url || FALLBACK_URL,
     name: String(data.name || data.tag_name || '').trim(),
     body: String(data.body || '').trim(),
@@ -59,7 +109,7 @@ export async function fetchReleaseFor(version) {
     if (res.ok) {
       const list = await res.json()
       const hit = (Array.isArray(list) ? list : []).find(
-        (r) => normalizeVersion(r.tag_name) === want
+        (r) => releaseVersion(r) === want
       )
       if (hit) {
         return {
@@ -84,7 +134,9 @@ export async function fetchReleaseFor(version) {
  */
 export function pickInstallerAsset(release) {
   const assets = Array.isArray(release?.assets) ? release.assets : []
-  const exe = assets.filter((a) => /\.exe$/i.test(a.name || ''))
+  // 名字里可能用点分隔（Electron.Music.Setup.1.0.4.exe），也可能被重命名过，
+  // 所以只按扩展名和关键词判断
+  const exe = assets.filter((a) => /\.(exe|msi)$/i.test(a.name || ''))
   if (!exe.length) return null
   const setup = exe.find((a) => /setup|installer/i.test(a.name))
   const picked = setup || exe.find((a) => !/portable/i.test(a.name)) || exe[0]
