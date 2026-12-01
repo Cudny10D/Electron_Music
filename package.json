@@ -1,7 +1,7 @@
 {
   "name": "electron-music",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Electron Music - 网易云音乐桌面客户端（界面重构版）",
   "main": "background.js",
   "author": "Kaidesuyo",
