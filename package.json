@@ -1,7 +1,7 @@
 {
   "name": "electron-music",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.8",
   "description": "Electron Music - 网易云音乐桌面客户端（界面重构版）",
   "main": "background.js",
   "author": "Kaidesuyo",
@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "axios": "^1.2.0",
-    "dayjs": "^1.11.6",
     "electron-store": "^8.1.0",
     "howler": "^2.2.3",
     "js-cookie": "^3.0.1",
@@ -22,7 +21,6 @@
     "node-id3": "^0.2.9",
     "normalize.css": "^8.0.1",
     "pinia": "^2.0.23",
-    "pinia-plugin-persistedstate": "^3.0.1",
     "vue": "^3.2.41",
     "vue-router": "^4.1.6"
   },

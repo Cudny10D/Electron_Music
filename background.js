@@ -237,6 +237,12 @@ function createWindow() {
     })
   }
 
+  // 页面里任何 window.open / target=_blank 都不要开新窗口，交给外部浏览器
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) require('electron').shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
   win.once('ready-to-show', () => {
     try { global.__crashLog && global.__crashLog('window ready-to-show → show()', '') } catch (_) {}
     win.show()
