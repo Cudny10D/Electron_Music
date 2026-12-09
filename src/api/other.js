@@ -45,3 +45,16 @@ export function getSearchSuggest(params) {
         params,
     })
 }
+/**
+ * 排行榜列表（官方榜 / 全球榜）
+ */
+export function getToplist() {
+  return request({ url: '/toplist', method: 'get' })
+}
+
+/**
+ * 热门搜索关键词
+ */
+export function getHotSearch() {
+  return request({ url: '/search/hot/detail', method: 'get' })
+}

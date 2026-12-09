@@ -122,3 +122,17 @@ export function getSongDetail(ids) {
         }
     })
 }
+
+/**
+ * 相似歌曲：传入歌曲 id，返回同风格作品
+ */
+export function getSimiSong(id) {
+  return request({ url: '/simi/song', method: 'get', params: { id } })
+}
+
+/**
+ * 相似歌单
+ */
+export function getSimiPlaylist(id) {
+  return request({ url: '/simi/playlist', method: 'get', params: { id } })
+}
