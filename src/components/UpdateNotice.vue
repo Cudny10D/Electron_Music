@@ -25,6 +25,7 @@ const savedFile = ref('')
 const errorText = ref('')
 let unsubscribe = null
 const starting = ref(false)
+const downloadId = ref(null)
 
 const percent = computed(() => {
   if (!total.value) return 0
@@ -42,19 +43,40 @@ function stopProgress() {
   unsubscribe = null
 }
 
+/** 关闭 / 取消时真正中止主进程的下载，避免关掉浮屏后还在后台拖安装包 */
+function cancelDownload() {
+  if (phase.value === 'downloading' && downloadId.value) {
+    window.windowApi?.cancelUpdate?.(downloadId.value)
+  }
+  downloadId.value = null
+  stopProgress()
+}
+
+function closeNotice(skip = false) {
+  if (phase.value === 'downloading') cancelDownload()
+  emit('close', { skip: skip === true && skipNext.value })
+}
+
 async function startDownload() {
   if (!props.asset || phase.value === 'downloading') return
+  if (downloadId.value) {
+    window.windowApi?.cancelUpdate?.(downloadId.value)
+    downloadId.value = null
+  }
   starting.value = true
   phase.value = 'downloading'
   received.value = 0
   total.value = props.asset.size || 0
   stopProgress()
   unsubscribe = window.windowApi?.onUpdateProgress?.((data) => {
+    // 只处理当前这次下载，避免旧任务的事件串进来
+    if (downloadId.value && data.id && data.id !== downloadId.value) return
     if (data.phase === 'progress') {
       received.value = data.received || 0
       if (data.total) total.value = data.total
     } else if (data.phase === 'done') {
       phase.value = 'done'
+      downloadId.value = null
       savedFile.value = data.file || ''
       if (data.total) {
         total.value = data.total
@@ -63,13 +85,16 @@ async function startDownload() {
       stopProgress()
     } else if (data.phase === 'error') {
       phase.value = 'error'
+      downloadId.value = null
       errorText.value = data.error || '下载失败'
       stopProgress()
     }
   })
   const res = await window.windowApi?.downloadUpdate?.({ url: props.asset.url, fileName: props.asset.name })
   starting.value = false
-  if (!res?.ok) {
+  if (res?.ok) {
+    downloadId.value = res.id || null
+  } else {
     phase.value = 'error'
     errorText.value = res?.error || '下载失败'
     stopProgress()
@@ -84,7 +109,10 @@ function openPage() {
   emit('update', { skip: skipNext.value })
 }
 
-onBeforeUnmount(stopProgress)
+onBeforeUnmount(() => {
+  if (phase.value === 'downloading') cancelDownload()
+  stopProgress()
+})
 
 const title = computed(() =>
   props.mode === 'updated' ? '已更新到 ' + props.version : '发现新版本 ' + props.version
@@ -101,7 +129,7 @@ const subtitle = computed(() =>
     <aside class="un" role="dialog" aria-live="polite">
       <header class="un__head">
         <span class="un__cap hb-mono">UPDATE / 更新</span>
-        <button class="un__x" aria-label="关闭" @click="emit('close')">×</button>
+        <button class="un__x" aria-label="关闭" @click="closeNotice()">×</button>
       </header>
 
       <h2 class="un__title">{{ title }}</h2>
@@ -129,10 +157,13 @@ const subtitle = computed(() =>
         </div>
       </div>
       <p v-if="phase === 'error'" class="un__error hb-mono">下载失败：{{ errorText }}</p>
+      <button v-if="phase === 'error'" class="un__fallback hb-mono" @click="openPage">
+        改用浏览器下载
+      </button>
 
       <div class="un__actions">
         <template v-if="mode === 'available'">
-          <button class="un__btn un__btn--ghost hb-mono" @click="emit('close', { skip: skipNext })">
+          <button class="un__btn un__btn--ghost hb-mono" @click="closeNotice(true)">
             {{ phase === 'done' ? '稍后' : '取消' }}
           </button>
           <button
@@ -141,7 +172,7 @@ const subtitle = computed(() =>
             :disabled="!asset || phase === 'downloading'"
             @click="asset ? startDownload() : openPage()"
           >
-            {{ phase === 'downloading' ? '下载中…' : asset ? '下载并安装' : '前往下载页' }}
+            {{ phase === 'downloading' ? '下载中…' : asset ? (phase === 'error' ? '重试下载' : '下载并安装') : '前往下载页' }}
           </button>
           <button v-else class="un__btn un__btn--primary hb-mono" @click="installNow">
             立即安装并重启
@@ -301,9 +332,28 @@ const subtitle = computed(() =>
 }
 
 .un__error {
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   font-size: 11px;
   color: #a93226;
+  word-break: break-word;
+}
+
+.un__fallback {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
 }
 
 .un__btn:disabled {
