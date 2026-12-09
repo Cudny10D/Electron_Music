@@ -1,14 +1,17 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { createQRcode, checkQRcodeStatus, getQRcode } from '../api/login'
 import { getLikelist, getUserProfile } from '../api/user'
 import { setCookies } from '../utils/authority'
 import { useUserStore } from '../store/userStore'
+import { useSettingsStore } from '../store/settingsStore'
 import Icon from '../components/Icon.vue'
 
+const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
+const settings = useSettingsStore()
 
 const qrKey = ref('')
 const qrImg = ref('')
@@ -66,7 +69,10 @@ function startPolling() {
         } catch (err) {
           user.setLikelist([])
         }
-        setTimeout(() => router.push('/my'), 600)
+        // 侧栏布局登录后回首页，横板仍然进「我的音乐」
+        const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+        const target = redirect || (settings.layout === 'side' ? '/' : '/my')
+        setTimeout(() => router.push(target), 600)
       }
     } catch (err) {
       // 轮询失败继续重试

@@ -27,6 +27,7 @@ export async function bootstrap() {
 
   // 先恢复本地持久化，再让主进程的设置覆盖
   attachPersist(settings)
+  settings.migrateSwiftUI()
   attachPersist(player)
   attachPersist(user)
   attachPersist(history)

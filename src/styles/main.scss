@@ -32,6 +32,7 @@
 }
 
 :root {
+  /* ---------------- 1.0.6 原版：暖白纸面 + 橄榄绿 ---------------- */
   --paper: #efede8;
   --paper-2: #e6e3db;
   --surface: #f7f6f2;
@@ -45,6 +46,7 @@
   --line: var(--track);
   --line-strong: rgba(23, 22, 15, 0.4);
   --line-soft: var(--hover);
+  --separator: var(--line);
   --grid: rgba(23, 22, 15, 0.045);
 
   --hover: rgba(23, 22, 15, 0.045);
@@ -53,8 +55,7 @@
   --track: rgba(23, 22, 15, 0.14);
   --bg-wash: rgba(239, 237, 232, 0.72);
   --np-wash: linear-gradient(120deg, rgba(239, 237, 232, 0.72) 0%, rgba(239, 237, 232, 0.62) 48%, rgba(239, 237, 232, 0.76) 100%);
-  /* 全屏歌词叠在封面模糊背景上，不能用 --faint。这套语义色比 --muted 更深，
-     并配一层浅色描边阴影保证任何封面下都可读。 */
+
   --lyric-idle: #4a463c;
   --lyric-idle-hover: #2c2a23;
   --lyric-sub: #57534a;
@@ -63,19 +64,19 @@
   --titlebar-bg: rgba(239, 237, 232, 0.72);
   --player-bg: rgba(239, 237, 232, 0.76);
   --panel-bg: rgba(247, 246, 242, 0.8);
-  /* 玻璃面板比 --panel-bg 更透，专供 backdrop-filter 面板使用：
-     --panel-bg 的 0.8 会把背景糊掉的效果压得几乎看不见。 */
   --glass-panel: rgba(247, 246, 242, 0.56);
   --glass-edge: rgba(255, 255, 255, 0.55);
   --field-bg: rgba(247, 246, 242, 0.55);
   --row-current: rgba(247, 246, 242, 0.5);
   --qr-mask: rgba(239, 237, 232, 0.88);
-  /* toast 用专用语义色，不跟 --ink/--paper 走（那两个在暗色下会反转） */
   --toast-bg: #1b1a14;
   --toast-fg: #f2f0e9;
   --toast-edge: rgba(255, 255, 255, 0.1);
   --glass-blur: 30px;
   --glass-sat: 180%;
+  --material: var(--titlebar-bg);
+  --control-bg: transparent;
+  --pressed: var(--hover-strong);
 
   --accent: #6f754d;
   --accent-dark: #58603c;
@@ -83,11 +84,21 @@
   --on-accent: #f7f6f2;
   --danger: #8c3f2b;
 
-  /* --font-ui 由设置里的「界面字体」覆盖（settingsStore.apply） */
+  --font-ui: 'HarmonyOS Sans SC', 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-sans: var(--font-ui, 'HarmonyOS Sans SC'), 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-display: var(--font-sans);
   --font-text: var(--font-sans);
   --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+
+  --r-xs: 0px;
+  --r-sm: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --r-xl: 0px;
+  --r-pill: 999px;
+  --shadow-1: none;
+  --shadow-2: 0 14px 34px rgba(30, 26, 16, 0.12);
+  --shadow-3: 0 20px 48px rgba(30, 26, 16, 0.18);
 
   --titlebar: 64px;
   --player: 74px;
@@ -99,7 +110,7 @@
   --trans-size: 12px;
 
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  --shadow: 0 14px 34px rgba(30, 26, 16, 0.12);
+  --shadow: var(--shadow-2);
 }
 
 * {
@@ -151,12 +162,10 @@ body {
 /* 自定义背景图：底图上盖一层纸色，保证文字可读 */
 #app.has-bg {
   background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
     linear-gradient(var(--bg-wash), var(--bg-wash)),
     var(--bg-image);
-  background-size: 24px 24px, 24px 24px, cover, cover;
-  background-position: -1px -1px, -1px -1px, center, center;
+  background-size: cover, cover;
+  background-position: center, center;
 }
 
 #app.has-bg.is-plain {
@@ -181,6 +190,7 @@ html[data-theme='dark'] {
   --line: rgba(236, 232, 220, 0.14);
   --line-strong: rgba(236, 232, 220, 0.32);
   --line-soft: rgba(236, 232, 220, 0.08);
+  --separator: var(--line);
   --grid: rgba(236, 232, 220, 0.045);
 
   --hover: rgba(236, 232, 220, 0.06);
@@ -189,6 +199,7 @@ html[data-theme='dark'] {
   --track: rgba(236, 232, 220, 0.2);
   --bg-wash: rgba(20, 20, 16, 0.76);
   --np-wash: linear-gradient(120deg, rgba(20, 20, 16, 0.78) 0%, rgba(20, 20, 16, 0.68) 48%, rgba(20, 20, 16, 0.82) 100%);
+
   --lyric-idle: #9d988a;
   --lyric-idle-hover: #cbc6b8;
   --lyric-sub: #a8a395;
@@ -197,22 +208,28 @@ html[data-theme='dark'] {
   --titlebar-bg: rgba(22, 21, 17, 0.7);
   --player-bg: rgba(22, 21, 17, 0.74);
   --panel-bg: rgba(24, 24, 19, 0.78);
-  --glass-panel: rgba(24, 24, 19, 0.5);
-  --glass-edge: rgba(255, 255, 255, 0.07);
-  --field-bg: rgba(29, 28, 22, 0.5);
-  --row-current: rgba(29, 28, 22, 0.55);
-  --qr-mask: rgba(20, 20, 16, 0.88);
+  --glass-panel: rgba(28, 28, 22, 0.6);
+  --glass-edge: rgba(255, 255, 255, 0.12);
+  --field-bg: rgba(236, 232, 220, 0.06);
+  --row-current: rgba(236, 232, 220, 0.07);
+  --qr-mask: rgba(20, 20, 16, 0.9);
   --toast-bg: #2b2a22;
   --toast-fg: #ece8dc;
   --toast-edge: rgba(236, 232, 220, 0.18);
+  --material: var(--titlebar-bg);
+  --control-bg: transparent;
+  --pressed: var(--hover-strong);
 
   --accent: #8b9163;
-  --accent-dark: #767c50;
+  --accent-dark: #a3aa7a;
   --accent-weak: rgba(139, 145, 99, 0.16);
   --on-accent: #141410;
   --danger: #c0715a;
 
-  --shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  --shadow-1: none;
+  --shadow-2: 0 14px 34px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 24px 56px rgba(0, 0, 0, 0.6);
+  --shadow: var(--shadow-2);
 }
 
 html[data-theme='dark'] ::selection {
@@ -221,7 +238,7 @@ html[data-theme='dark'] ::selection {
 }
 
 html[data-theme='dark'] ::-webkit-scrollbar-thumb {
-  background: rgba(236, 232, 220, 0.16);
+  background: var(--track);
   background-clip: content-box;
 }
 
@@ -284,13 +301,13 @@ input {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(23, 22, 15, 0.16);
+  background: var(--track);
   border: 3px solid transparent;
   background-clip: content-box;
-  border-radius: 6px;
+  border-radius: var(--r-pill);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(23, 22, 15, 0.32);
+  background: var(--line-strong);
   background-clip: content-box;
 }
 
@@ -304,9 +321,9 @@ input {
 .hb-mono {
   font-family: var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 9px;
-  font-weight: 400;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .hb-wide {

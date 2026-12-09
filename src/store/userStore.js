@@ -105,9 +105,5 @@ export const useUserStore = defineStore('userStore', {
       this.user = null
       this.likelist = []
     }
-  },
-  persist: {
-    storage: localStorage,
-    paths: ['user', 'accounts']
   }
 })

@@ -46,9 +46,5 @@ export const useHistoryStore = defineStore('historyStore', {
     clear() {
       this.items = []
     }
-  },
-  persist: {
-    storage: localStorage,
-    paths: ['items']
   }
 })

@@ -19,6 +19,26 @@ const ui = useUiStore()
 
 const version = pkg.version
 
+/** 竖版（侧边栏）顶栏只留返回 + 当前页标记，品牌/导航/搜索都由侧栏承担 */
+const PAGE_TITLES = {
+  home: '推荐',
+  search: '搜索',
+  cloud: '我的音乐网盘',
+  my: '我的音乐',
+  settings: '设置',
+  login: '扫码登录',
+  likes: '我喜欢的音乐',
+  daily: '每日推荐',
+  playlist: '歌单',
+  album: '专辑',
+  artist: '歌手',
+  recent: '最近播放',
+  collection: '我的收藏',
+  downloads: '下载管理',
+  local: '本地音乐'
+}
+const sideContext = computed(() => PAGE_TITLES[route.name] || 'ELECTRON MUSIC')
+
 const keyword = ref('')
 const inputRef = ref(null)
 const maximized = ref(false)
@@ -257,24 +277,35 @@ onBeforeUnmount(() => {
 
 // 切「我的音乐」内部标签时 name 不变，但高亮项会变，滑块也要跟着重算
 watch(() => route.fullPath, () => nextTick(syncNavBar))
+// 横板 / 竖版切换后导航才出现或消失，需要重新量下划线
+watch(() => ui.layout, () => nextTick(syncNavBar))
 import { secretRemove } from '../utils/secretStore'
 </script>
 
 <template>
-  <header class="titlebar hb-acrylic">
+  <header class="titlebar hb-acrylic" :class="{ 'titlebar--side': ui.layout !== 'top' }">
     <Transition name="back">
       <button v-if="route.name !== 'home'" class="back" title="返回 (Alt + ←)" @click="goBack(router)">
         <Icon name="chevron-left" :size="15" />
       </button>
     </Transition>
 
-    <a class="brand" @click="router.push('/')">
+    <!-- 竖版（侧边栏）顶栏：当前页标记放最前，后面接搜索，不与横板重复品牌/导航 -->
+    <div v-if="ui.layout !== 'top'" class="tb-ctx">
+      <span class="tb-ctx__dot" />
+      <Transition name="ctx" mode="out-in">
+        <span :key="sideContext" class="tb-ctx__label hb-mono">{{ sideContext }}</span>
+      </Transition>
+    </div>
+
+    <!-- 顶栏导航（横板）：1.0.7 旧版结构 —— 字标 / 搜索 / 导航 / 账号 / 窗口键 -->
+    <a v-if="ui.layout === 'top'" class="brand" @click="router.push('/')">
       <span class="brand__mark hb-wordmark" role="img" aria-label="Electron"></span>
       <span class="brand__sub hb-mono">MUSIC</span>
       <span class="brand__ver hb-mono">v{{ version }}</span>
     </a>
 
-    <div class="search-wrap">
+    <div class="search-wrap" :class="{ 'search-wrap--side': ui.layout !== 'top' }">
       <form class="search" @submit.prevent="submit">
         <Icon name="search" :size="13" />
         <input
@@ -291,7 +322,6 @@ import { secretRemove } from '../utils/secretStore'
 
       <Transition name="fade">
         <div v-if="dropdownOpen" class="recents hb-acrylic">
-          <!-- 有关键词：按接口返回推荐搜索条目 -->
           <template v-if="keyword.trim()">
             <div class="recents__head">
               <span class="hb-mono">搜索建议</span>
@@ -302,19 +332,17 @@ import { secretRemove } from '../utils/secretStore'
               <span class="recents__word hb-clamp-1">搜索「{{ keyword.trim() }}」</span>
             </button>
             <button
-              v-for="(s, i) in suggestions"
-              :key="`${s.word}-${i}`"
+              v-for="(item, index) in suggestions"
+              :key="`${item.word}-${index}`"
               class="recents__item"
-              @mousedown.prevent="pick(s.word)"
+              @mousedown.prevent="pick(item.word)"
             >
               <Icon name="search" :size="11" />
-              <span class="recents__word hb-clamp-1">{{ s.word }}</span>
-              <span class="recents__type hb-mono">{{ s.label }}</span>
+              <span class="recents__word hb-clamp-1">{{ item.word }}</span>
+              <span class="recents__type hb-mono">{{ item.label }}</span>
             </button>
             <p v-if="suggestLoading" class="recents__hint hb-mono">SUGGESTING…</p>
           </template>
-
-          <!-- 无关键词：最近搜索 -->
           <template v-else>
             <div class="recents__head">
               <span class="hb-mono">最近搜索</span>
@@ -334,16 +362,10 @@ import { secretRemove } from '../utils/secretStore'
       </Transition>
     </div>
 
-    <nav ref="navRef" class="nav">
-      <RouterLink to="/" class="nav__item" :class="{ 'is-active': route.name === 'home' }">
-        首页
-      </RouterLink>
-      <RouterLink to="/cloud" class="nav__item" :class="{ 'is-active': route.name === 'cloud' }">
-        云盘
-      </RouterLink>
-      <RouterLink to="/my" class="nav__item" :class="{ 'is-active': route.name === 'my' }">
-        我的音乐
-      </RouterLink>
+    <nav v-if="ui.layout === 'top'" ref="navRef" class="nav">
+      <RouterLink to="/" class="nav__item" :class="{ 'is-active': route.name === 'home' }">首页</RouterLink>
+      <RouterLink to="/cloud" class="nav__item" :class="{ 'is-active': route.name === 'cloud' }">云盘</RouterLink>
+      <RouterLink to="/my" class="nav__item" :class="{ 'is-active': route.name === 'my' }">我的音乐</RouterLink>
       <span
         class="nav__bar"
         :class="{ 'is-ready': navReady }"
@@ -441,15 +463,14 @@ import { secretRemove } from '../utils/secretStore'
 
 <style scoped lang="scss">
 .titlebar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  position: relative;
+  flex: none;
+  width: 100%;
   height: var(--titlebar);
   display: flex;
   align-items: center;
   gap: 26px;
-  padding-left: var(--gutter);
+  padding-left: 20px;
   border-bottom: 1px solid var(--line-strong);
   background: var(--titlebar-bg);
   box-shadow: inset 0 1px 0 var(--glass-edge);
@@ -476,6 +497,50 @@ import { secretRemove } from '../utils/secretStore'
     color: var(--paper);
     border-color: var(--ink);
   }
+}
+
+/* 竖版顶栏：返回之后只显示当前页标记，品牌/导航/搜索都在侧栏里 */
+.titlebar--side {
+  gap: 12px;
+  padding-left: 14px;
+}
+
+.tb-ctx {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+
+  &__dot {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    background: var(--accent);
+  }
+
+  &__label {
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    white-space: nowrap;
+  }
+}
+
+.ctx-enter-active,
+.ctx-leave-active {
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease), filter 0.16s var(--ease);
+}
+
+.ctx-enter-from {
+  opacity: 0;
+  transform: translateY(5px);
+  filter: blur(3px);
+}
+
+.ctx-leave-to {
+  opacity: 0;
+  transform: translateY(-5px);
+  filter: blur(3px);
 }
 
 .brand {
@@ -878,6 +943,22 @@ import { secretRemove } from '../utils/secretStore'
 .search-wrap {
   position: relative;
   flex: none;
+}
+
+/* 竖版：没有品牌和导航，搜索占住标题栏中段（与参考图一致） */
+.search-wrap--side {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+  margin-left: 6px;
+
+  .search {
+    width: 100%;
+  }
+}
+
+.search-wrap--side .recents {
+  width: 100%;
 }
 
 .recents {

@@ -93,6 +93,11 @@ function onRowClick(index) {
   play(index)
 }
 
+function onPhone(song) {
+  if (!song?.id) return ui.toast('这首歌没有可用的网易云 ID', 'error')
+  ui.openPhoneShare({ type: 'song', id: song.id, name: song.name, sub: (song.ar || []).map((a) => a.name).join(' / ') })
+}
+
 function onLike(song) {
   toggleLike(song)
 }
@@ -202,6 +207,9 @@ const count = computed(() => props.songs.length)
           </button>
           <button class="hb-icon-btn track__act-btn" title="分享（复制链接）" @click.stop="shareSong(song)">
             <Icon name="share" :size="15" />
+          </button>
+          <button class="hb-icon-btn track__act-btn" title="扫码在手机打开" @click.stop="onPhone(song)">
+            <Icon name="phone" :size="15" />
           </button>
           <button class="hb-icon-btn track__act-btn" title="添加到歌单" @click.stop="addToPlaylist(song)">
             <Icon name="playlist-add" :size="15" />

@@ -54,9 +54,5 @@ export const useSearchStore = defineStore('searchStore', {
     clearRecents() {
       this.recents = []
     }
-  },
-  persist: {
-    storage: localStorage,
-    paths: ['recents']
   }
 })

@@ -75,28 +75,19 @@
       -webkit-app-region: no-drag;
     }
     .line {
-      font-family: var(--dl-font, 'Microsoft YaHei');
-      font-size: calc(var(--dl-size, 34px) * 0.62);
-      line-height: 1.45;
+      font-size: 16px; line-height: 1.45;
       color: var(--muted);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       transition: color 0.28s ease, opacity 0.28s ease, transform 0.28s ease, font-size 0.28s ease;
       opacity: 0.5;
     }
-    .line.prev, .line.next { opacity: 0.62; font-size: calc(var(--dl-size, 34px) * 0.5); }
+    .line.prev { opacity: 0.62; font-size: 14px; }
+    .line.next { opacity: 0.62; font-size: 14px; }
     .line.active {
-      color: var(--dl-played, var(--accent)); opacity: 1;
-      font-size: var(--dl-size, 34px);
-      font-weight: var(--dl-weight, 700);
-      text-shadow: var(--dl-shadow, none);
+      color: var(--accent); opacity: 1;
+      font-size: 19px; font-weight: 700;
       transform: translateX(2px);
     }
-    /* 对齐方式 */
-    body.align-left .line { text-align: left; }
-    body.align-right .line { text-align: right; }
-    /* 双行排版：当前行占满，前后行排成两列 */
-    body.stack .lines { gap: 2px; }
-    body.stack .line { white-space: normal; }
     .empty {
       font-size: 13px; color: var(--muted); text-align: center;
     }

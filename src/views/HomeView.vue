@@ -21,6 +21,8 @@ const latest = computed(() => home.newSongs.slice(0, 5))
 
 onMounted(() => {
   if (!home.recommended.length) home.loadHome()
+  // 缓存命中时是同步返回，不会每次回首页重新请求 /toplist
+  home.loadToplists()
 })
 
 function playLatest(index) {
@@ -42,7 +44,7 @@ function openDaily() {
 </script>
 
 <template>
-  <div class="home hb-page">
+  <div class="home hb-page" :class="ui.layout === 'top' ? 'home--top' : 'home--side'">
     <!-- 顶部：每日推荐 + 最新歌曲 -->
     <section class="hero">
       <div class="daily hb-frame" @click="openDaily">
@@ -96,6 +98,35 @@ function openDaily() {
           </p>
         </div>
       </div>
+
+      <!-- 排行榜：与最新歌曲同排，占右侧窄列 -->
+      <div v-if="home.toplists.length" class="charts">
+        <div class="hb-section">
+          <span class="hb-label">RANK</span>
+          <h2 class="hb-section__title">排行榜</h2>
+          <span class="hb-section__line" />
+        </div>
+
+        <div class="charts__list">
+          <button
+            v-for="chart in home.toplists.slice(0, 5)"
+            :key="chart.id"
+            class="chart"
+            @click="router.push({ name: 'playlist', params: { id: chart.id } })"
+          >
+            <span
+              class="chart__cover"
+              :style="chart.coverImgUrl ? { backgroundImage: `url(${chart.coverImgUrl}?param=120y120)` } : null"
+            >
+              <Icon v-if="!chart.coverImgUrl" name="album" :size="18" />
+            </span>
+            <span class="chart__meta">
+              <span class="chart__name hb-clamp-1">{{ chart.name }}</span>
+              <span class="chart__sub hb-mono">TOP {{ chart.trackCount || '—' }}</span>
+            </span>
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- 推荐歌单 -->
@@ -107,7 +138,7 @@ function openDaily() {
         <RouterLink class="hb-section__more hb-mono" to="/search?keywords=歌单">全部</RouterLink>
       </div>
 
-      <div class="grid">
+      <div class="grid grid--cards">
         <CoverCard
           v-for="(item, index) in home.recommended"
           :key="item.id"
@@ -124,24 +155,215 @@ function openDaily() {
 
       <p v-if="home.error" class="error">{{ home.error }}</p>
     </section>
+
   </div>
 </template>
 
 <style scoped lang="scss">
+/* 首页按布局分两套尺度：
+   横板（顶栏）内容更宽、字号和卡片更大；竖版（侧栏）整体收紧一档。 */
+.home--top {
+  padding: 30px clamp(44px, 3vw, 68px) 44px;
+}
+
+.home--side {
+  padding: 24px 32px 40px;
+}
+
+.grid--cards {
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 24px 20px;
+  align-items: start;
+}
+
+.home--side .grid--cards {
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: 20px 16px;
+}
+
+.grid--cards :deep(.card) {
+  height: 100%;
+}
+
 .home {
+}
+
+/* 排行榜：右列竖排 */
+.charts {
+  min-width: 0;
+}
+
+.charts__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chart {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.chart:hover {
+  border-color: var(--ink);
+  background: var(--hover);
+}
+
+.chart__cover {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2) center / cover no-repeat;
+  border: 1px solid var(--line);
+  color: var(--faint);
+}
+
+.chart__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.chart__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.chart__sub {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
 }
 
 .hero {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 40px;
-  margin-bottom: 46px;
+  /* 左：每日推荐固定宽；中：最新歌曲；右：排行榜 */
+  grid-template-columns: 240px minmax(0, 1fr) 320px;
+  align-items: stretch;
+  gap: 28px;
+  margin-bottom: 40px;
+}
+
+/* 横板：内容更宽，三栏尺度放大 */
+.home--top .hero {
+  grid-template-columns: 260px minmax(0, 1fr) 340px;
+  gap: 32px;
+  margin-bottom: 44px;
+}
+
+/* 竖版：侧栏吃掉 232px，改成「每日推荐 + 最新歌曲」两栏，排行榜横排在下面，
+   避免中间列被 320px 的排行榜挤到 340px 左右。 */
+.home--side .hero {
+  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-areas:
+    'daily latest'
+    'charts charts';
+  gap: 24px 28px;
+  margin-bottom: 32px;
+}
+
+.home--side .daily {
+  grid-area: daily;
+  min-height: 220px;
+  padding: 16px 18px;
+
+  &__date {
+    font-size: 72px;
+  }
+
+  &__title {
+    font-size: 17px;
+  }
+
+  &__desc {
+    font-size: 9.5px;
+  }
+}
+
+.home--side .latest {
+  grid-area: latest;
+}
+
+.home--side .charts {
+  grid-area: charts;
+  padding-top: 0;
+}
+
+.home--side .charts__list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.home--side .chart {
+  padding: 7px;
+  gap: 8px;
+
+  &__cover {
+    width: 38px;
+    height: 38px;
+  }
+
+  &__name {
+    font-size: 12px;
+  }
+
+  &__sub {
+    font-size: 8px;
+  }
+}
+
+/* 横板：让「最新歌曲」填满与排行榜同高的那一列，
+   5 行均分高度，最后一行底边和右侧排行榜对齐（之前会空出 80px）。 */
+.home--top .latest {
+  display: flex;
+  flex-direction: column;
+}
+
+.home--top .latest__list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.home--top .latest__row {
+  flex: 1;
+  min-height: 52px;
+}
+
+.home--top .daily {
+  min-height: 260px;
+  padding: 20px 22px;
+
+  &__date {
+    font-size: 88px;
+  }
+}
+
+.home--top .hb-section__title {
+  font-size: 23px;
+}
+
+.home--side .hb-section__title {
+  font-size: 21px;
 }
 
 /* 每日推荐：橄榄实心卡 */
 .daily {
   position: relative;
-  height: 236px;
+  height: 100%;
+  min-height: 232px;
   background: var(--accent);
   color: var(--on-accent);
   padding: 18px 20px;
@@ -335,10 +557,83 @@ function openDaily() {
   }
 }
 
+/* 窗口变窄时横板也切成「两栏 + 横排排行榜」，不再把排行榜整块隐藏 */
 @media (max-width: 1160px) {
-  .hero {
-    grid-template-columns: 260px minmax(0, 1fr);
-    gap: 28px;
+  .home--top .hero {
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-areas:
+      'daily latest'
+      'charts charts';
+    gap: 24px 28px;
+  }
+
+  .home--top .daily {
+    grid-area: daily;
+    min-height: 220px;
+    padding: 16px 18px;
+
+    &__date {
+      font-size: 72px;
+    }
+  }
+
+  .home--top .latest {
+    grid-area: latest;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .home--top .latest__list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .home--top .latest__row {
+    flex: 1;
+    min-height: 50px;
+  }
+
+  .home--top .charts {
+    grid-area: charts;
+  }
+
+  .home--top .charts__list {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+/* 最窄时全部单列，排行榜改两列 */
+@media (max-width: 900px) {
+  .hero,
+  .home--top .hero,
+  .home--side .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'daily'
+      'latest'
+      'charts';
+    gap: 22px;
+  }
+
+  .home--top .daily,
+  .home--side .daily {
+    min-height: 180px;
+  }
+
+  .home--top .charts__list,
+  .home--side .charts__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home--top {
+    padding: 24px 24px 36px;
+  }
+
+  .home--side {
+    padding: 20px 22px 32px;
   }
 }
 </style>

@@ -34,6 +34,12 @@ const ICONS = {
   more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   'chevron-left': '<path d="M14.5 6 8.5 12l6 6"/>',
   'chevron-right': '<path d="M9.5 6l6 6-6 6"/>',
+  'chevron-up': '<path d="M6 14.5 12 8.5l6 6"/>',
+  'chevron-down': '<path d="M6 9.5 12 15.5l6-6"/>',
+  clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.2V12l3.2 2"/>',
+  star: '<path d="M12 4.2l2.35 4.85 5.25.72-3.85 3.62.94 5.2L12 16.13l-4.69 2.46.94-5.2L4.4 9.77l5.25-.72z"/>',
+  cloud:
+    '<path d="M7.1 18.6h9.7a3.7 3.7 0 0 0 .55-7.36 5.45 5.45 0 0 0-10.55 1.06A3.2 3.2 0 0 0 7.1 18.6z"/>',
   disc: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/>',
   user: '<circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0"/>',
   logout: '<path d="M14 4.5H6.5v15H14"/><path d="M17 12H10"/><path d="M14.5 8.5 18 12l-3.5 3.5"/>',
@@ -46,6 +52,7 @@ const ICONS = {
   album: '<rect x="4" y="4" width="16" height="16"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>',
   arrow: '<path d="M4 12h15"/><path d="M14 7l5 5-5 5"/>',
   // 分享：三节点连线，比右箭头更贴合「复制链接分享」的语义，且是同一套细线语言
+  phone: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.2"/><path d="M10.6 18.6h2.8"/>',
   share: '<circle cx="18" cy="5.5" r="2.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="18.5" r="2.4"/><path d="M8.1 10.8 15.9 6.7M8.1 13.2l7.8 4.1"/>',
   settings: '<circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v2.3M12 18.3v2.3M20.6 12h-2.3M5.7 12H3.4M18.1 5.9l-1.6 1.6M7.5 16.5l-1.6 1.6M18.1 18.1l-1.6-1.6M7.5 7.5 5.9 5.9"/>',
   // 评论：聊天气泡

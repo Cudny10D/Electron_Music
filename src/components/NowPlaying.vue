@@ -13,11 +13,12 @@ import { useRouter } from 'vue-router'
 import { usePlayerStore } from '../store/playerStore'
 import { useUiStore } from '../store/uiStore'
 import { useSettingsStore } from '../store/settingsStore'
-import { cyclePlayMode, isLiked, next, prev, seek, setVolume, toggle, toggleLike } from '../utils/player'
+import { cyclePlayMode, isLiked, next, playList, prev, seek, setVolume, toggle, toggleLike } from '../utils/player'
 import { formatTime } from '../utils/format'
 import { findLyricIndex, isCreditLine } from '../utils/lyric'
 import { downloadSong } from '../utils/download'
 import { COMMENT_TYPE } from '../api/comment'
+import { getSimiSong } from '../api/song'
 import Icon from './Icon.vue'
 import PlayerProgress from './PlayerProgress.vue'
 import CommentPanel from './CommentPanel.vue'
@@ -30,6 +31,27 @@ const settings = useSettingsStore()
 const router = useRouter()
 
 const lyricRef = ref(null)
+
+/** 用「相似歌曲」重建队列：把当前歌放在第一位，后面接推荐 */
+async function playSimi() {
+  const id = song.value?.id
+  if (!id) return ui.toast('这首歌没有可用的网易云 ID', 'error')
+  try {
+    const res = await getSimiSong(id)
+    const list = (res?.songs || []).filter((item) => item && item.id)
+    if (!list.length) return ui.toast('没有找到相似歌曲')
+    playList([song.value, ...list], 0, { name: '相似歌曲', type: 'simi' })
+    ui.toast(`已用 ${list.length} 首相似歌曲建立队列`)
+  } catch (err) {
+    ui.toast('获取相似歌曲失败', 'error')
+  }
+}
+
+/** 当前行到这一行的距离，用来做 Apple Music 那种「越远越糊」 */
+function lineDepth(index) {
+  const d = Math.abs(index - (activeIndex.value ?? 0))
+  return { '--d': Math.min(d, 8) }
+}
 // 整页容器 / 舞台：切换歌词布局时做 FLIP 与模糊收敛
 const npRef = ref(null)
 const bodyRef = ref(null)
@@ -620,6 +642,7 @@ function onVolume(event) {
             :key="`${line.time}-${index}`"
             class="line"
             :class="{ 'is-active': index === activeIndex }"
+            :style="lineDepth(index)"
             @click="seek(line.time)"
           >
             <span class="line__text">{{ line.text }}</span>
@@ -676,6 +699,18 @@ function onVolume(event) {
         :title="commentTarget ? '评论' : '本地歌曲暂无评论'"
         @click="toggleComment"
       ><Icon name="comment" :size="16" /></button>
+      <button
+        class="np__tool"
+        :disabled="!song?.id"
+        title="以相似歌曲重建队列"
+        @click="playSimi"
+      ><Icon name="mode-shuffle" :size="15" /></button>
+      <button
+        class="np__tool"
+        :disabled="!song?.id"
+        title="扫码在手机打开"
+        @click="ui.openPhoneShare({ type: 'song', id: song?.id, name: song?.name, sub: artists })"
+      ><Icon name="phone" :size="15" /></button>
     </div>
 
     <!-- 彩蛋：Mili 的歌把全屏歌词换成 Limbus Company 风格。
@@ -1768,6 +1803,5 @@ function onVolume(event) {
   opacity: 0;
   filter: blur(12px);
 }
-
 </style>
 

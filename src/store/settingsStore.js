@@ -2,10 +2,13 @@ import { defineStore } from 'pinia'
 import api from '../utils/windowApi'
 import { usePlayerStore } from './playerStore'
 
+// 旧版（Mass / 橄榄绿）调色板：升级到 SwiftUI 皮肤时把这些值统一迁移到 systemBlue
+const LEGACY_ACCENTS = ['#6f754d', '#3f5d7a', '#8c4a38', '#6b5570', '#2f2c26', '#0a84ff', '#ffc300', '#2b6cb0']
+
 export const ACCENTS = [
   { name: '橄榄', value: '#6f754d' },
-  { name: '靛蓝', value: '#3f5d7a' },
-  { name: '赭红', value: '#8c4a38' },
+  { name: '藏蓝', value: '#3f5d7a' },
+  { name: '赭石', value: '#8c4a38' },
   { name: '灰紫', value: '#6b5570' },
   { name: '墨黑', value: '#2f2c26' }
 ]
@@ -95,6 +98,10 @@ export function toFileUrl(filePath) {
   return encodeURI(`file:///${normalized}`)
 }
 
+// 上一次成功交给主进程的设置快照：只改 theme / layout 这类纯本地项时，
+// 不再重复发同一份 IPC。
+let lastRemoteKey = ''
+
 export const useSettingsStore = defineStore('settingsStore', {
   state: () => ({
     // 外观
@@ -141,6 +148,8 @@ export const useSettingsStore = defineStore('settingsStore', {
     limbusCharMs: 100,
     limbusShowDisc: true,
     // 常规
+    // 布局：side = 左侧边栏；top = 顶部导航
+    layout: 'side',
     uiFont: 'system',
     autoLaunch: false,
     autoLaunchMode: 'minimized',
@@ -241,7 +250,9 @@ export const useSettingsStore = defineStore('settingsStore', {
     },
 
     syncRemote() {
-      api.setSettings({
+      // contextBridge / IPC 不能直接克隆 Vue 的响应式 Proxy（会报
+      // "An object could not be cloned"），用 JSON 序列化同时拿到纯对象和去重 key。
+      const serialized = JSON.stringify({
         music: { level: this.quality },
         download: { folder: this.downloadFolder, concurrency: this.downloadConcurrency },
         other: {
@@ -257,9 +268,13 @@ export const useSettingsStore = defineStore('settingsStore', {
           shortcuts: this.shortcutMap
         }
       })
+      if (serialized === lastRemoteKey) return
+      lastRemoteKey = serialized
+      api.setSettings(JSON.parse(serialized))
     },
 
     setAccent(value) {
+      if (value === this.accent) return
       this.accent = value
       this.apply()
       this.syncRemote()
@@ -269,7 +284,27 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.setAccent(hslToHex(hsl))
     },
 
+    /** 旧皮肤 → SwiftUI：把历史默认强调色换成 systemBlue（只跑一次） */
+    migrateSwiftUI() {
+      const legacy = (this.accent || '').toLowerCase()
+      if (LEGACY_ACCENTS.includes(legacy)) {
+        this.accent = '#6f754d'
+        this.apply()
+        this.syncRemote()
+      }
+    },
+
     update(patch) {
+      // 点中已选中的分段 / 重复写入同一值时，不再跑 apply + localStorage + IPC。
+      let changed = false
+      for (const key of Object.keys(patch)) {
+        if (this[key] !== patch[key]) {
+          changed = true
+          break
+        }
+      }
+      if (!changed) return
+
       Object.assign(this, patch)
       if ('quality' in patch) usePlayerStore().quality = patch.quality
       this.apply()
@@ -309,6 +344,7 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.limbusCharMs = 100
       this.limbusShowDisc = true
       this.updateSkipVersion = ''
+      this.layout = 'side'
       this.uiFont = 'system'
       this.autoLaunch = false
       this.autoLaunchMode = 'minimized'
@@ -340,72 +376,5 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.apply()
       this.syncRemote()
     }
-  },
-  persist: {
-    storage: localStorage,
-    paths: [
-      'accent',
-      'theme',
-      'customBg',
-      'grid',
-      'lowPerformance',
-      'quality',
-      'startVolume',
-      'startPlayMode',
-      'seekLive',
-      'crossfade',
-      'lyricSize',
-      'transSize',
-      'showLyric',
-      'showTrans',
-      'showRoma',
-      'hideCredits',
-      'downloadFolder',
-      'downloadConcurrency',
-      'globalShortcuts',
-      'quitApp',
-      'rememberWindow',
-      'p3rUnlocked',
-      'forceP3r',
-      'forceMili',
-      'devUnlocked',
-      'p3rCutMs',
-      'p3rWordFadeMs',
-      'p3rMenuScale',
-      'p3rIntroRate',
-      'disableVideoBg',
-      'limbusCharMs',
-      'limbusShowDisc',
-      'shortcutMap',
-      'updateSkipVersion',
-      'lastSeenVersion',
-      'uiFont',
-      'autoLaunch',
-      'autoLaunchMode',
-      'gpuAccel',
-      'disableDpiScale',
-      'sleepTimerMinutes',
-      'sleepTimerPowerOff',
-      'autoPlayOnStart',
-      'preventSleep',
-      'rememberProgress',
-      'doubleClickMode',
-      'smtc',
-      'downloadQuality',
-      'namingFormat',
-      'folderMode',
-      'cacheMaxMb',
-      'cacheDir',
-      'dlFont',
-      'dlSize',
-      'dlWeight',
-      'dlOutline',
-      'dlLayout',
-      'dlAlign',
-      'dlPlayedColor',
-      'dlIdleColor',
-      'proxyMode',
-      'proxyServer'
-    ]
   }
 })

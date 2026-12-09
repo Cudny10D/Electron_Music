@@ -7,6 +7,11 @@ import Icon from './Icon.vue'
 
 const local = useLocalStore()
 
+const props = defineProps({
+  /** 侧栏专属「本地音乐」页会自己出页头，这里不再重复一遍标题与操作 */
+  embedded: { type: Boolean, default: false }
+})
+
 const downloaded = computed(() => local.downloadedFiles)
 const own = computed(() => local.localFiles)
 
@@ -23,7 +28,7 @@ onMounted(() => {
 
 <template>
   <section class="local">
-    <header class="local__head">
+    <header v-if="!embedded" class="local__head">
       <div>
         <span class="hb-label">LOCAL / 本地音乐</span>
         <h2 class="local__title hb-display">本地与下载</h2>

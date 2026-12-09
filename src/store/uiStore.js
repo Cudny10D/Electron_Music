@@ -4,14 +4,27 @@ let seq = 0
 
 export const useUiStore = defineStore('uiStore', {
   state: () => ({
+    // 当前实际渲染的布局：和 settings.layout 分开，切换时先模糊旧布局再换，
+    // 由 App.vue 在两段动画之间同步（settings.layout 是用户的存储值）。
+    layout: 'side',
     toasts: [],
     nowPlayingOpen: false,
     queueOpen: false,
     downloadsOpen: false,
     // 全局「添加到歌单」弹窗：歌曲行 / 全屏播放器 / 底栏三处共用同一个入口
-    addToPlaylistSong: null
+    addToPlaylistSong: null,
+    // 「用手机打开」二维码弹窗：{ type, id, name, sub }
+    phoneShare: null
   }),
   actions: {
+    openPhoneShare(payload) {
+      if (!payload?.id) return this.toast('这首歌没有可用的网易云 ID', 'error')
+      this.phoneShare = payload
+    },
+    closePhoneShare() {
+      this.phoneShare = null
+    },
+
     openAddToPlaylist(song) {
       if (!song) return
       if (song.local) return this.toast('本地歌曲无法添加到在线歌单', 'error')

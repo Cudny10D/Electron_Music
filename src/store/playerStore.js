@@ -30,9 +30,5 @@ export const usePlayerStore = defineStore('playerStore', {
   getters: {
     currentSong: (state) => state.songList[state.currentIndex] || null,
     hasList: (state) => state.songList.length > 0
-  },
-  persist: {
-    storage: localStorage,
-    paths: ['volume', 'playMode', 'quality']
   }
 })

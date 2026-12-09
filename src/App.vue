@@ -1,14 +1,20 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import TitleBar from './components/TitleBar.vue'
+import SideNav from './components/SideNav.vue'
 import MiniPlayer from './components/MiniPlayer.vue'
-import NowPlaying from './components/NowPlaying.vue'
+import ToastHost from './components/ToastHost.vue'
+import SplashScreen from './components/SplashScreen.vue'
 import QueuePanel from './components/QueuePanel.vue'
 import DownloadPanel from './components/DownloadPanel.vue'
-import ToastHost from './components/ToastHost.vue'
-import UpdateNotice from './components/UpdateNotice.vue'
+import ShareToPhone from './components/ShareToPhone.vue'
 import AddToPlaylistDialog from './components/AddToPlaylistDialog.vue'
+import UpdateNotice from './components/UpdateNotice.vue'
+
+// 全屏播放器带 P3R / Limbus 两个彩蛋 + 视频组件，体积最大；
+// 按需加载，首屏只解析主包。挂载后空闲时预取，点开时没有等待。
+const NowPlaying = defineAsyncComponent(() => import('./components/NowPlaying.vue'))
 import { useUiStore } from './store/uiStore'
 import { usePlayerStore } from './store/playerStore'
 import { useSettingsStore } from './store/settingsStore'
@@ -22,6 +28,36 @@ const ui = useUiStore()
 const player = usePlayerStore()
 const settings = useSettingsStore()
 const route = useRoute()
+
+/* ---- 横板 / 竖版切换：先模糊旧布局，换完再模糊进场 ---- */
+// 实际渲染的布局放在 uiStore，settings.layout 只作持久化值；
+// 两者错开 170ms，才有「糊掉 → 换骨架 → 清晰回来」的两段动画。
+ui.layout = settings.layout === 'top' ? 'top' : 'side'
+const layoutPhase = ref('')
+let layoutOutTimer = 0
+let layoutInTimer = 0
+
+watch(
+  () => settings.layout,
+  (next) => {
+    const target = next === 'top' ? 'top' : 'side'
+    clearTimeout(layoutOutTimer)
+    clearTimeout(layoutInTimer)
+    // 动画中途又切回去：取消这次切换，留在当前布局
+    if (target === ui.layout) {
+      layoutPhase.value = ''
+      return
+    }
+    layoutPhase.value = 'out'
+    layoutOutTimer = window.setTimeout(() => {
+      ui.layout = target
+      layoutPhase.value = 'in'
+      layoutInTimer = window.setTimeout(() => {
+        layoutPhase.value = ''
+      }, 460)
+    }, 170)
+  }
+)
 
 /* ---- 更新提示 ---- */
 const currentVersion = normalizeVersion(pkg.version)
@@ -190,14 +226,31 @@ onMounted(() => {
   // 启动 2.5s 后自动查一次更新（不阻塞首屏、失败静默）
   clearTimeout(updateTimer)
   updateTimer = window.setTimeout(checkUpdateOnStart, 2500)
+
+  // 首屏渲染完的空闲时间预取全屏播放器分块（P3R / Limbus），
+  // 点击播放时直接命中缓存，不把彩蛋的解析成本压到启动阶段。
+  const prefetchNowPlaying = () => import('./components/NowPlaying.vue').catch(() => {})
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(prefetchNowPlaying, { timeout: 3000 })
+  } else {
+    window.setTimeout(prefetchNowPlaying, 1500)
+  }
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  clearTimeout(layoutOutTimer)
+  clearTimeout(layoutInTimer)
+})
 </script>
 
 <template>
-  <TitleBar />
+  <div class="shell" :class="ui.layout === 'side' ? 'shell--side' : 'shell--top'">
+    <SideNav v-if="ui.layout === 'side'" />
 
-  <main ref="bodyRef" class="body hb-scroll">
+    <div class="shell__main">
+      <TitleBar />
+
+      <main ref="bodyRef" class="body hb-scroll">
     <RouterView v-slot="{ Component }">
       <!-- key 用 path 而不是 fullPath：只换 query（例如「我的音乐」切板块、
            搜索页换关键词）时不该触发整页上移 + 模糊过渡，组件内部自己处理局部动画。
@@ -205,8 +258,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <Transition name="page" mode="out-in" @before-enter="resetScroll">
         <component :is="Component" :key="route.path" />
       </Transition>
-    </RouterView>
-  </main>
+        </RouterView>
+      </main>
+    </div>
+  </div>
+
+  <!-- 布局切换：整窗盖一层毛玻璃，先把旧布局糊掉，换完骨架再淡出。
+       不直接 filter 外壳（Chromium 在整页 filter + backdrop 上会卡死渲染进程），
+       用 backdrop-filter 叠层做同样的观感。 -->
+  <div
+    class="layout-veil"
+    :class="{
+      'is-active': layoutPhase === 'out',
+      'is-revealing': layoutPhase === 'in'
+    }"
+  />
 
   <MiniPlayer />
 
@@ -243,17 +309,79 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     @update="goUpdate"
     @install="installDownloaded"
   />
+  <SplashScreen />
+  <ShareToPhone />
 </template>
 
 <style scoped>
+/* 顶部导航布局：外壳不显示侧栏，顶栏 fixed，内容让出上下边距 */
+.shell--top .body {
+  padding-top: var(--titlebar);
+  padding-bottom: var(--player);
+}
+
+.shell--top :deep(.titlebar) {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+}
+
+.shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  padding-bottom: var(--player);
+}
+
+/* 布局切换的毛玻璃层：盖住整窗，切换瞬间把旧画面糊掉，
+   换完骨架后再淡出（避免直接给 .shell 加 filter 导致的渲染进程卡死）。 */
+.layout-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+  opacity: 0;
+  background: rgba(239, 237, 232, 0.22);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: opacity 0.16s var(--ease);
+}
+
+.layout-veil.is-active {
+  opacity: 1;
+  -webkit-backdrop-filter: blur(13px) saturate(0.9);
+  backdrop-filter: blur(13px) saturate(0.9);
+  transition: opacity 0.17s var(--ease);
+}
+
+.layout-veil.is-revealing {
+  opacity: 0;
+  -webkit-backdrop-filter: blur(13px) saturate(0.9);
+  backdrop-filter: blur(13px) saturate(0.9);
+  transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html[data-theme='dark'] .layout-veil {
+  background: rgba(20, 20, 16, 0.28);
+}
+
+.shell__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
-  /* 顶栏 / 底栏是 fixed 的，内容从它们下面穿过，靠这里留出可视区 */
-  padding-top: var(--titlebar);
-  padding-bottom: var(--player);
+  /* 顶栏在文档流内；底栏 fixed，只在 shell 上留出高度 */
+  padding-bottom: 0;
 }
 </style>

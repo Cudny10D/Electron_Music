@@ -445,6 +445,12 @@ const SETTING_GROUPS = computed(() => [
         { label: 'AUTO', value: 'auto' }, { label: 'LIGHT', value: 'light' }, { label: 'DARK', value: 'dark' }
       ] },
       { key: 'accent', label: 'ACCENT', cn: '主题色', kind: 'color' },
+      { key: 'uiFont', label: 'UI FONT', cn: '界面字体', kind: 'choice', options: [
+        { label: 'SYSTEM', value: 'system' }, { label: 'HARMONY', value: 'harmony' },
+        { label: 'YAHEI', value: 'yahei' }, { label: 'PINGFANG', value: 'pingfang' },
+        { label: 'SOURCEHAN', value: 'sourcehan' }
+      ] },
+      { key: 'autoLaunch', label: 'AUTO LAUNCH', cn: '开机自启', kind: 'toggle' },
       { key: 'grid', label: 'GRID PAPER', cn: '网格纸', kind: 'toggle' },
       { key: 'lowPerformance', label: 'LOW PERFORMANCE', cn: '低性能模式', kind: 'toggle' },
       { key: 'customBg', label: 'CUSTOM BG', cn: '自定义背景', kind: 'file' }
@@ -456,7 +462,14 @@ const SETTING_GROUPS = computed(() => [
       { key: 'startVolume', label: 'START VOLUME', cn: '启动音量', kind: 'range', min: 0, max: 100, step: 5, unit: '%' },
       { key: 'startPlayMode', label: 'START MODE', cn: '启动播放模式', kind: 'choice', options: PLAY_MODES.map((m) => ({ label: m.label.toUpperCase(), value: m.value })) },
       { key: 'seekLive', label: 'SEEK PREVIEW', cn: '拖动试听', kind: 'toggle' },
-      { key: 'crossfade', label: 'CROSSFADE', cn: '切歌渐变', kind: 'toggle' }
+      { key: 'crossfade', label: 'CROSSFADE', cn: '切歌渐变', kind: 'toggle' },
+      { key: 'autoPlayOnStart', label: 'AUTOPLAY ON START', cn: '启动自动播放', kind: 'toggle' },
+      { key: 'preventSleep', label: 'PREVENT SLEEP', cn: '播放时阻止休眠', kind: 'toggle' },
+      { key: 'rememberProgress', label: 'REMEMBER PROGRESS', cn: '记住播放进度', kind: 'toggle' },
+      { key: 'doubleClickMode', label: 'DOUBLE CLICK', cn: '双击单曲', kind: 'choice', options: [
+        { label: 'REPLACE', value: 'replace' }, { label: 'APPEND', value: 'append' }
+      ] },
+      { key: 'smtc', label: 'SMTC', cn: '系统媒体控制', kind: 'toggle' }
     ]
   },
   {
@@ -472,7 +485,14 @@ const SETTING_GROUPS = computed(() => [
   {
     key: 'download', label: 'DOWNLOAD', cn: '下载', rows: [
       { key: 'downloadFolder', label: 'FOLDER', cn: '下载目录', kind: 'file' },
-      { key: 'downloadConcurrency', label: 'CONCURRENCY', cn: '并发数', kind: 'choice', options: [1, 2, 3, 4, 6, 8].map((n) => ({ label: String(n), value: n })) }
+      { key: 'downloadConcurrency', label: 'CONCURRENCY', cn: '并发数', kind: 'choice', options: [1, 2, 3, 4, 6, 8].map((n) => ({ label: String(n), value: n })) },
+      { key: 'downloadQuality', label: 'DL QUALITY', cn: '下载音质', kind: 'choice', options: QUALITIES.slice(0, 4).map((q) => ({ label: q.label.toUpperCase(), value: q.value })) },
+      { key: 'namingFormat', label: 'FILE NAME', cn: '命名格式', kind: 'choice', options: [
+        { label: 'NAME', value: 'name' }, { label: 'ARTIST-NAME', value: 'artist-name' }, { label: 'NAME-ARTIST', value: 'name-artist' }
+      ] },
+      { key: 'folderMode', label: 'FOLDER MODE', cn: '文件分类', kind: 'choice', options: [
+        { label: 'FLAT', value: 'flat' }, { label: 'ARTIST', value: 'artist' }, { label: 'ARTIST/ALBUM', value: 'artist-album' }
+      ] }
     ]
   },
   {
@@ -540,6 +560,11 @@ function setSettingValue(row, value) {
     runSettingAction(row)
   } else {
     settings.update({ [row.key]: value })
+    // 与主进程联动的项：改完立刻生效，不用回主界面再改一次
+    if (row.key === 'autoLaunch') {
+      api.setAutoLaunch?.({ enabled: !!value, mode: settings.autoLaunchMode })
+    }
+    if (row.key === 'preventSleep' && !value) api.setPowerBlock?.(false)
   }
   // 设置面板不复用主菜单的选择音效，避免操作设置时听起来像在主菜单里切换。
 }

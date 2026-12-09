@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
-import { getRecommendedSongList } from '../api/playlist'
+import { getRecommendedSongList, getRecommendSongs } from '../api/playlist'
 import { getNewestSong } from '../api/song'
-import { getRecommendSongs } from '../api/playlist'
+import { getToplist } from '../api/other'
 import { mapSongsPlayableStatus } from '../utils/songStatus'
 
 /** /personalized/newsong 返回的是旧版结构（song.artists / song.album / duration），统一成新版字段 */
@@ -30,6 +30,9 @@ export const useHomeStore = defineStore('homeStore', {
     recommended: [],
     newSongs: [],
     daily: [],
+    // 排行榜列表放 store 里缓存：原来每次回首页都会重新 /toplist 一次
+    toplists: [],
+    toplistsLoading: false,
     loading: false,
     error: null
   }),
@@ -48,6 +51,21 @@ export const useHomeStore = defineStore('homeStore', {
         this.error = '无法连接网易云 API（localhost:36530），请确认服务已启动'
       } finally {
         this.loading = false
+      }
+    },
+
+    async loadToplists(force = false) {
+      if (this.toplistsLoading) return
+      if (!force && this.toplists.length) return
+      this.toplistsLoading = true
+      try {
+        const res = await getToplist()
+        const list = res?.list || []
+        this.toplists = list.filter((t) => t.id).slice(0, 6)
+      } catch (err) {
+        this.toplists = []
+      } finally {
+        this.toplistsLoading = false
       }
     },
 

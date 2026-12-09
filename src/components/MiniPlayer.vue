@@ -191,10 +191,11 @@ async function toggleDesktopLyric() {
   &__inner {
     height: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1.15fr);
     align-items: center;
-    gap: 20px;
-    padding: 0 var(--gutter);
+    gap: 32px;
+    /* 播放栏拉满宽度：只留很窄的边距，控件左右铺开 */
+    padding: 0 clamp(14px, 1.2vw, 24px);
   }
 
   &__song {

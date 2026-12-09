@@ -15,6 +15,8 @@ import { useUserStore } from '../store/userStore'
 import api from '../utils/windowApi'
 import Icon from '../components/Icon.vue'
 import MarkdownBlock from '../components/MarkdownBlock.vue'
+import ColorPicker from '../components/ColorPicker.vue'
+import ToggleIO from '../components/ToggleIO.vue'
 import pkg from '../../package.json'
 import { compareVersion, releaseVersion } from '../utils/updates'
 import changelogRaw from '../../CHANGELOG.md?raw'
@@ -25,7 +27,35 @@ const ui = useUiStore()
 const user = useUserStore()
 const router = useRouter()
 const showAccounts = ref(false)
+const accentOpen = ref(false)
+
+// 取色面板是二级浮层：点面板外或按 Esc 关闭
+function onAccentGlobalDown(ev) {
+  if (!accentOpen.value) return
+  if (ev.target.closest?.('.accent__picker')) return
+  accentOpen.value = false
+}
+
+function onAccentEsc(ev) {
+  if (ev.key === 'Escape') accentOpen.value = false
+}
 const changelogOpen = ref(false)
+const changelogAll = ref(false)
+// 只截取 CHANGELOG 里最新一版（第一个 ## 小节的正文），避免一屏全是旧版本
+const changelogLatest = computed(() => {
+  const raw = String(changelogRaw || '')
+  const lines = raw.split('\n')
+  const startIdx = lines.findIndex((l) => /^##\s/.test(l))
+  if (startIdx === -1) return raw
+  let endIdx = lines.length
+  for (let i = startIdx + 1; i < lines.length; i += 1) {
+    if (/^##\s/.test(lines[i])) {
+      endIdx = i
+      break
+    }
+  }
+  return lines.slice(startIdx, endIdx).join('\n').trim()
+})
 
 function switchTo(userId) {
   if (String(userId) === String(user.user?.userId)) return
@@ -62,6 +92,7 @@ const panelsRef = ref(null)
 let observer = null
 
 const version = computed(() => pkg.version)
+const currentVersion = computed(() => pkg.version)
 const devPlatform = computed(() => {
   const p = navigator.userAgentData?.platform || navigator.platform || ''
   return p.replace(/^Win/, 'Windows ')
@@ -478,6 +509,15 @@ watch(
   }
 )
 
+onMounted(() => {
+  document.addEventListener('pointerdown', onAccentGlobalDown, true)
+  window.addEventListener('keydown', onAccentEsc, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onAccentGlobalDown, true)
+  window.removeEventListener('keydown', onAccentEsc, true)
+})
+
 onMounted(async () => {
   refreshCache()
   recheckShortcuts()
@@ -600,7 +640,10 @@ onBeforeUnmount(() => observer?.disconnect())
           </div>
 
           <div class="row row--block">
-            <div class="row__label">主题色</div>
+            <div class="row__label">
+              主题色
+              <span class="row__note">预设色直接点；要精确调色就打开「取色」二级面板</span>
+            </div>
 
             <div class="accent">
               <div class="accent__presets">
@@ -613,26 +656,28 @@ onBeforeUnmount(() => observer?.disconnect())
                   :title="accent.name"
                   @click="pickAccent(accent.value)"
                 />
-                <span class="accent__spacer" />
-                <input class="hex" v-model="hexInput" spellcheck="false" @change="commitHex" @keyup.enter="commitHex" />
+
+                <div class="accent__picker">
+                  <button
+                    class="accent__trigger"
+                    :class="{ 'is-open': accentOpen }"
+                    type="button"
+                    @click="accentOpen = !accentOpen"
+                  >
+                    <span class="accent__chip" :style="{ background: settings.accent }" />
+                    <span class="hb-mono">{{ settings.accent.toUpperCase() }}</span>
+                    <span class="accent__caret hb-mono">{{ accentOpen ? '▲' : '▼' }}</span>
+                  </button>
+
+                  <Transition name="pop">
+                    <div v-if="accentOpen" class="accent__pop">
+                      <ColorPicker :model-value="settings.accent" @change="pickAccent" />
+                    </div>
+                  </Transition>
+                </div>
+
                 <button class="accent__reset hb-mono" @click="resetAccent">RESET</button>
               </div>
-
-              <label class="hsl">
-                <span class="hsl__cap hb-mono">色相</span>
-                <input class="range" type="range" min="0" max="360" :value="hsl.h" @input="slide('h', $event.target.value)" />
-                <span class="hsl__val hb-mono">{{ hsl.h }}</span>
-              </label>
-              <label class="hsl">
-                <span class="hsl__cap hb-mono">饱和度</span>
-                <input class="range" type="range" min="0" max="100" :value="hsl.s" @input="slide('s', $event.target.value)" />
-                <span class="hsl__val hb-mono">{{ hsl.s }}</span>
-              </label>
-              <label class="hsl">
-                <span class="hsl__cap hb-mono">明度</span>
-                <input class="range" type="range" min="5" max="95" :value="hsl.l" @input="slide('l', $event.target.value)" />
-                <span class="hsl__val hb-mono">{{ hsl.l }}</span>
-              </label>
             </div>
           </div>
 
@@ -666,9 +711,19 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">关闭模糊、动画与半透明，提升低配设备流畅度</span>
             </div>
             <div class="row__control">
+              <ToggleIO :value="settings.lowPerformance" @change="(v) => commit({ lowPerformance: v })" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              导航布局
+              <span class="row__note">侧边栏适合宽屏，顶部导航更紧凑</span>
+            </div>
+            <div class="row__control">
               <div class="seg">
-                <button :class="{ 'is-active': !settings.lowPerformance }" @click="commit({ lowPerformance: false })">关闭</button>
-                <button :class="{ 'is-active': settings.lowPerformance }" @click="commit({ lowPerformance: true })">开启</button>
+                <button :class="{ 'is-active': settings.layout === 'side' }" @click="commit({ layout: 'side' })">侧边栏</button>
+                <button :class="{ 'is-active': settings.layout === 'top' }" @click="commit({ layout: 'top' })">顶部导航</button>
               </div>
             </div>
           </div>
@@ -695,10 +750,11 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">登录 Windows 后自动启动</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.autoLaunch }" @click="toggleAutoLaunch(false)">关</button>
-                <button :class="{ 'is-active': settings.autoLaunch }" @click="toggleAutoLaunch(true)">开</button>
-              </div>
+              <ToggleIO
+                :value="settings.autoLaunch"
+                label="开机自动运行"
+                @change="toggleAutoLaunch"
+              />
               <div class="seg" :class="{ 'is-disabled': !settings.autoLaunch }">
                 <button :class="{ 'is-active': settings.autoLaunchMode === 'minimized' }" @click="setAutoLaunchMode('minimized')">最小化</button>
                 <button :class="{ 'is-active': settings.autoLaunchMode === 'foreground' }" @click="setAutoLaunchMode('foreground')">前台</button>
@@ -712,10 +768,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">黑屏 / 花屏时关掉试试，需重启应用</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.gpuAccel }" @click="toggleGpu(true)">开</button>
-                <button :class="{ 'is-active': !settings.gpuAccel }" @click="toggleGpu(false)">关</button>
-              </div>
+              <ToggleIO :value="settings.gpuAccel" label="GPU 加速" @change="toggleGpu" />
             </div>
           </div>
 
@@ -725,10 +778,11 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">高 DPI 下界面被放大导致模糊时可开启，需重启</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.disableDpiScale }" @click="toggleDpi(false)">关</button>
-                <button :class="{ 'is-active': settings.disableDpiScale }" @click="toggleDpi(true)">开</button>
-              </div>
+              <ToggleIO
+                :value="settings.disableDpiScale"
+                label="禁用系统缩放比例"
+                @change="toggleDpi"
+              />
             </div>
           </div>
 
@@ -777,10 +831,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">打开应用后自动续播上一次的歌曲</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.autoPlayOnStart }" @click="commit({ autoPlayOnStart: false })">关</button>
-                <button :class="{ 'is-active': settings.autoPlayOnStart }" @click="commit({ autoPlayOnStart: true })">开</button>
-              </div>
+              <ToggleIO :value="settings.autoPlayOnStart" @change="(v) => commit({ autoPlayOnStart: v })" />
             </div>
           </div>
 
@@ -790,10 +841,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">关闭后系统电源计划照常生效</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.preventSleep }" @click="commit({ preventSleep: false })">关</button>
-                <button :class="{ 'is-active': settings.preventSleep }" @click="commit({ preventSleep: true })">开</button>
-              </div>
+              <ToggleIO :value="settings.preventSleep" @change="(v) => commit({ preventSleep: v })" />
             </div>
           </div>
 
@@ -803,10 +851,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">续播时从上次停下的位置继续</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.rememberProgress }" @click="commit({ rememberProgress: false })">关</button>
-                <button :class="{ 'is-active': settings.rememberProgress }" @click="commit({ rememberProgress: true })">开</button>
-              </div>
+              <ToggleIO :value="settings.rememberProgress" @change="(v) => commit({ rememberProgress: v })" />
             </div>
           </div>
 
@@ -829,10 +874,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">让 Windows 媒体浮层显示当前歌曲</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.smtc }" @click="commit({ smtc: false })">关</button>
-                <button :class="{ 'is-active': settings.smtc }" @click="commit({ smtc: true })">开</button>
-              </div>
+              <ToggleIO :value="settings.smtc" @change="(v) => commit({ smtc: v })" />
             </div>
           </div>
 
@@ -874,20 +916,14 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">关掉后松手才跳转</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.seekLive }" @click="commit({ seekLive: true })">开</button>
-                <button :class="{ 'is-active': !settings.seekLive }" @click="commit({ seekLive: false })">关</button>
-              </div>
+              <ToggleIO :value="settings.seekLive" @change="(v) => commit({ seekLive: v })" />
             </div>
           </div>
 
           <div class="row">
             <div class="row__label">切歌淡入</div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.crossfade }" @click="commit({ crossfade: true })">开</button>
-                <button :class="{ 'is-active': !settings.crossfade }" @click="commit({ crossfade: false })">关</button>
-              </div>
+              <ToggleIO :value="settings.crossfade" @change="(v) => commit({ crossfade: v })" />
             </div>
           </div>
         </section>
@@ -939,81 +975,14 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">播放页右上角也能临时切换</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.showLyric }" @click="commit({ showLyric: true })">开</button>
-                <button :class="{ 'is-active': !settings.showLyric }" @click="commit({ showLyric: false })">关</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="row">
-            <div class="row__label">
-              桌面歌词字体
-              <span class="row__note">独立于界面字体</span>
-            </div>
-            <div class="row__control">
-              <select class="sel hb-mono" :value="settings.dlFont" @change="commit({ dlFont: $event.target.value })">
-                <option value="Microsoft YaHei">微软雅黑</option>
-                <option value="PingFang SC">苹方</option>
-                <option value="SimHei">黑体</option>
-                <option value="KaiTi">楷体</option>
-                <option value="HarmonyOS Sans SC">HarmonyOS Sans</option>
-              </select>
-              <input class="dev-input hb-mono" type="number" min="14" max="96" step="2"
-                     :value="settings.dlSize" @change="commit({ dlSize: Number($event.target.value) })" />
-              <span class="range__value hb-mono">px</span>
-            </div>
-          </div>
-
-          <div class="row">
-            <div class="row__label">
-              文字描边
-              <span class="row__note">浅色画面下更易读</span>
-            </div>
-            <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.dlOutline }" @click="commit({ dlOutline: false })">无</button>
-                <button :class="{ 'is-active': settings.dlOutline }" @click="commit({ dlOutline: true })">有描边</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="row">
-            <div class="row__label">
-              排版
-              <span class="row__note">横排 / 双行，以及对齐方式</span>
-            </div>
-            <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.dlLayout === 'row' }" @click="commit({ dlLayout: 'row' })">横排</button>
-                <button :class="{ 'is-active': settings.dlLayout === 'stack' }" @click="commit({ dlLayout: 'stack' })">双行</button>
-              </div>
-              <div class="seg">
-                <button :class="{ 'is-active': settings.dlAlign === 'left' }" @click="commit({ dlAlign: 'left' })">左</button>
-                <button :class="{ 'is-active': settings.dlAlign === 'center' }" @click="commit({ dlAlign: 'center' })">中</button>
-                <button :class="{ 'is-active': settings.dlAlign === 'right' }" @click="commit({ dlAlign: 'right' })">右</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="row">
-            <div class="row__label">
-              配色
-              <span class="row__note">已播放 / 未播放两段颜色</span>
-            </div>
-            <div class="row__control">
-              <input class="color-mini" type="color" :value="settings.dlPlayedColor" @input="commit({ dlPlayedColor: $event.target.value })" />
-              <input class="color-mini" type="color" :value="settings.dlIdleColor" @input="commit({ dlIdleColor: $event.target.value })" />
+              <ToggleIO :value="settings.showLyric" @change="(v) => commit({ showLyric: v })" />
             </div>
           </div>
 
           <div class="row">
             <div class="row__label">显示翻译</div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.showTrans }" @click="commit({ showTrans: true })">开</button>
-                <button :class="{ 'is-active': !settings.showTrans }" @click="commit({ showTrans: false })">关</button>
-              </div>
+              <ToggleIO :value="settings.showTrans" @change="(v) => commit({ showTrans: v })" />
             </div>
           </div>
 
@@ -1023,10 +992,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">过滤「作词 / 作曲 / 编曲」这类行</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.hideCredits }" @click="commit({ hideCredits: true })">开</button>
-                <button :class="{ 'is-active': !settings.hideCredits }" @click="commit({ hideCredits: false })">关</button>
-              </div>
+              <ToggleIO :value="settings.hideCredits" @change="(v) => commit({ hideCredits: v })" />
             </div>
           </div>
         </section>
@@ -1178,10 +1144,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">关掉后只在窗口内响应空格播放/暂停</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.globalShortcuts }" @click="commit({ globalShortcuts: true })">开</button>
-                <button :class="{ 'is-active': !settings.globalShortcuts }" @click="commit({ globalShortcuts: false })">关</button>
-              </div>
+              <ToggleIO :value="settings.globalShortcuts" @change="(v) => commit({ globalShortcuts: v })" />
             </div>
           </div>
 
@@ -1266,10 +1229,11 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">关于页底部连点 7 次也可切换</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.devUnlocked }" @click="settings.update({ devUnlocked: true })">开</button>
-                <button :class="{ 'is-active': !settings.devUnlocked }" @click="settings.update({ devUnlocked: false })">关</button>
-              </div>
+              <ToggleIO
+                :value="settings.devUnlocked"
+                label="开发者模式"
+                @change="(v) => settings.update({ devUnlocked: v })"
+              />
             </div>
           </div>
         </section>
@@ -1305,20 +1269,14 @@ onBeforeUnmount(() => observer?.disconnect())
               <span class="row__note">配合定时关闭使用</span>
             </div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': !settings.sleepTimerPowerOff }" @click="commit({ sleepTimerPowerOff: false })">关</button>
-                <button :class="{ 'is-active': settings.sleepTimerPowerOff }" @click="commit({ sleepTimerPowerOff: true })">开</button>
-              </div>
+              <ToggleIO :value="settings.sleepTimerPowerOff" @change="(v) => commit({ sleepTimerPowerOff: v })" />
             </div>
           </div>
 
           <div class="row">
             <div class="row__label">记住窗口位置与大小</div>
             <div class="row__control">
-              <div class="seg">
-                <button :class="{ 'is-active': settings.rememberWindow }" @click="commit({ rememberWindow: true })">开</button>
-                <button :class="{ 'is-active': !settings.rememberWindow }" @click="commit({ rememberWindow: false })">关</button>
-              </div>
+              <ToggleIO :value="settings.rememberWindow" @change="(v) => commit({ rememberWindow: v })" />
             </div>
           </div>
 
@@ -1352,7 +1310,13 @@ onBeforeUnmount(() => observer?.disconnect())
           </div>
 
           <div v-if="changelogOpen" class="changelog">
-            <MarkdownBlock :source="changelogRaw" />
+            <div class="changelog__bar">
+              <span class="hb-mono">最新版本 {{ currentVersion }}</span>
+              <button class="ghost-btn hb-mono" @click="changelogAll = !changelogAll">
+                {{ changelogAll ? '只看最新' : '查看全部版本' }}
+              </button>
+            </div>
+            <MarkdownBlock :source="changelogAll ? changelogRaw : changelogLatest" />
           </div>
 
           <div class="row">
@@ -1442,10 +1406,11 @@ onBeforeUnmount(() => observer?.disconnect())
                     <span class="row__note">关闭后不播 intro / loop，省性能（P3R 皮肤）</span>
                   </div>
                   <div class="row__control">
-                    <div class="seg">
-                      <button :class="{ 'is-active': !settings.disableVideoBg }" @click="commit({ disableVideoBg: false })">开</button>
-                      <button :class="{ 'is-active': settings.disableVideoBg }" @click="commit({ disableVideoBg: true })">关</button>
-                    </div>
+                    <ToggleIO
+                      :value="!settings.disableVideoBg"
+                      label="视频背景"
+                      @change="(v) => commit({ disableVideoBg: !v })"
+                    />
                   </div>
                 </div>
 
@@ -1455,10 +1420,7 @@ onBeforeUnmount(() => observer?.disconnect())
                     <span class="row__note">等同外观里的开关，排查性能问题时方便</span>
                   </div>
                   <div class="row__control">
-                    <div class="seg">
-                      <button :class="{ 'is-active': !settings.lowPerformance }" @click="commit({ lowPerformance: false })">关</button>
-                      <button :class="{ 'is-active': settings.lowPerformance }" @click="commit({ lowPerformance: true })">开</button>
-                    </div>
+                    <ToggleIO :value="settings.lowPerformance" @change="(v) => commit({ lowPerformance: v })" />
                   </div>
                 </div>
               </div>
@@ -1473,10 +1435,7 @@ onBeforeUnmount(() => observer?.disconnect())
                     <span class="row__note">强制所有歌曲使用 P3R 皮肤</span>
                   </div>
                   <div class="row__control">
-                    <div class="seg">
-                      <button :class="{ 'is-active': settings.forceP3r }" @click="commit({ forceP3r: true })">开</button>
-                      <button :class="{ 'is-active': !settings.forceP3r }" @click="commit({ forceP3r: false })">关</button>
-                    </div>
+                    <ToggleIO :value="settings.forceP3r" @change="(v) => commit({ forceP3r: v })" />
                   </div>
                 </div>
 
@@ -1534,10 +1493,7 @@ onBeforeUnmount(() => observer?.disconnect())
                     <span class="row__note">强制所有歌曲使用 Limbus Company 歌词皮肤</span>
                   </div>
                   <div class="row__control">
-                    <div class="seg">
-                      <button :class="{ 'is-active': settings.forceMili }" @click="commit({ forceMili: true })">开</button>
-                      <button :class="{ 'is-active': !settings.forceMili }" @click="commit({ forceMili: false })">关</button>
-                    </div>
+                    <ToggleIO :value="settings.forceMili" @change="(v) => commit({ forceMili: v })" />
                   </div>
                 </div>
 
@@ -1635,7 +1591,7 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 
   &__clear {
-    font-size: 8px;
+    font-size: 10px;
     color: var(--faint);
   }
 
@@ -1653,7 +1609,7 @@ onBeforeUnmount(() => observer?.disconnect())
   &__sub {
     margin-top: 4px;
     color: var(--muted);
-    font-size: 9px;
+    font-size: 10px;
   }
 
   &__layout {
@@ -1673,7 +1629,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
   &__cap {
     color: var(--faint);
-    font-size: 8px;
+    font-size: 10px;
     padding: 0 0 10px 12px;
   }
 
@@ -1701,7 +1657,7 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 
   &__idx {
-    font-size: 8px;
+    font-size: 10px;
     color: var(--faint);
   }
 
@@ -1862,7 +1818,84 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .changelog {
-  max-height: 420px;
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  background: var(--panel-bg-solid, rgba(255, 255, 255, 0.6));
+}
+
+.accent__picker {
+  position: relative;
+}
+
+.accent__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+
+  &:hover,
+  &.is-open {
+    border-color: var(--ink);
+    background: var(--accent-weak);
+  }
+}
+
+.accent__chip {
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+.accent__caret {
+  font-size: 8px;
+  color: var(--muted);
+}
+
+.accent__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  padding: 10px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.1);
+}
+
+.pop-enter-active,
+.pop-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.pop-enter-from,
+.pop-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.changelog__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  position: sticky;
+  top: 0;
+  background: inherit;
 }
 
 .dev-log {
@@ -2014,8 +2047,8 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 
   &__sub {
-    font-size: 10px;
-    letter-spacing: 0.08em;
+    font-size: 11px;
+    letter-spacing: 0.04em;
     color: var(--muted);
   }
 
@@ -2023,11 +2056,13 @@ onBeforeUnmount(() => observer?.disconnect())
      说明文字改用正文字体、11px、--muted，中文不再被等宽字距拉散。 */
   &__note {
     font-family: var(--font-text);
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 12px;
+    line-height: 1.6;
     letter-spacing: 0;
     color: var(--muted);
     text-transform: none;
+    /* 中文小字不做抗锯齿优化，避免发虚 */
+    -webkit-font-smoothing: antialiased;
   }
 
   &__control {
@@ -2051,7 +2086,7 @@ onBeforeUnmount(() => observer?.disconnect())
     margin-left: -1px;
     border: 1px solid var(--line-strong);
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: 10px;
     letter-spacing: 0.1em;
     color: var(--ink-soft);
     background: transparent;
@@ -2091,7 +2126,7 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 
   &__reset {
-    font-size: 8px;
+    font-size: 10px;
     color: var(--muted);
     border-bottom: 1px solid var(--line-strong);
     padding: 2px 0;
@@ -2117,7 +2152,7 @@ onBeforeUnmount(() => observer?.disconnect())
   border: 1px solid var(--line-strong);
   background: var(--field-bg);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.08em;
   color: var(--ink-soft);
   background: var(--surface-2);
@@ -2130,12 +2165,12 @@ onBeforeUnmount(() => observer?.disconnect())
   gap: 12px;
 
   &__cap {
-    font-size: 8px;
+    font-size: 10px;
     color: var(--faint);
   }
 
   &__val {
-    font-size: 9px;
+    font-size: 10px;
     color: var(--muted);
     text-align: right;
   }
@@ -2170,7 +2205,7 @@ onBeforeUnmount(() => observer?.disconnect())
   &__value {
     width: 40px;
     text-align: right;
-    font-size: 9px;
+    font-size: 10px;
     color: var(--muted);
   }
 }
@@ -2183,7 +2218,7 @@ onBeforeUnmount(() => observer?.disconnect())
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.04em;
   color: var(--muted);
   text-align: right;
@@ -2221,7 +2256,7 @@ onBeforeUnmount(() => observer?.disconnect())
   }
 
   &__combo {
-    font-size: 9px;
+    font-size: 10px;
     color: var(--muted);
   }
 }
@@ -2257,7 +2292,7 @@ onBeforeUnmount(() => observer?.disconnect())
   &__ver {
     margin-top: 2px;
     color: var(--muted);
-    font-size: 9px;
+    font-size: 10px;
   }
 
   &__text {
@@ -2285,7 +2320,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
     .hb-mono {
       color: var(--faint);
-      font-size: 8px;
+      font-size: 10px;
     }
   }
 }
@@ -2304,6 +2339,8 @@ onBeforeUnmount(() => observer?.disconnect())
 /* ---- 当前账号 / 多账号切换 ---- */
 .profile {
   position: relative;
+  /* 账号下拉要盖住下面的设置面板：自己建立层叠上下文，否则后面的 .panels 会画在它上面 */
+  z-index: 30;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -2354,7 +2391,7 @@ onBeforeUnmount(() => observer?.disconnect())
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 8px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   color: var(--faint);
 
@@ -2368,7 +2405,7 @@ onBeforeUnmount(() => observer?.disconnect())
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 20;
+  z-index: 60;
   width: 224px;
   padding: 6px;
   border: 1px solid var(--line);
