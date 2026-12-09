@@ -347,54 +347,121 @@ const updateDownloads = new Map()
 let updateSeq = 0
 
 ipcMain.handle('update-download', async (e, { url, fileName }) => {
-  const { app } = require('electron')
+  const { app, net } = require('electron')
   if (!url) return { ok: false, error: '缺少下载地址' }
   const id = ++updateSeq
   const dir = path.join(app.getPath('temp'), 'electron-music-updates')
   try { fs.mkdirSync(dir, { recursive: true }) } catch (_) {}
   const name = String(fileName || 'update.exe').replace(/[\\/:*?"<>|]/g, '_')
   const file = path.join(dir, name)
-  const job = { canceled: false }
+  const part = `${file}.part`
+  const job = { canceled: false, request: null, writer: null, part, finished: false }
   updateDownloads.set(id, job)
 
   const send = (payload) => {
     try { e.sender.send('update-progress', { id, ...payload }) } catch (_) {}
   }
 
+  const cleanupPart = () => {
+    try { job.writer?.destroy() } catch (_) {}
+    try { if (fs.existsSync(part)) fs.unlinkSync(part) } catch (_) {}
+  }
+
+  const fail = (message) => {
+    if (job.finished) return
+    job.finished = true
+    cleanupPart()
+    updateDownloads.delete(id)
+    send({ phase: 'error', error: message || '下载失败' })
+  }
+
+  const done = (received, total) => {
+    if (job.finished) return
+    job.finished = true
+    updateDownloads.delete(id)
+    send({ phase: 'done', received, total, file })
+  }
+
   // 异步跑，进度用事件推回渲染层
   ;(async () => {
     try {
-      const res = await axios.get(url, {
-        responseType: 'stream',
-        timeout: 300000,
-        maxRedirects: 5,
-        headers: { 'User-Agent': 'Mozilla/5.0 Electron-Music-Updater' }
+      // 关键：用 Electron 的 net（Chromium 网络栈）下载。
+      // 之前用 axios -> Node https，部分网络（系统代理 / 证书链不完整）下会报
+      // "unable to verify the first certificate"；Chromium 走系统证书与代理，不会。
+      const request = net.request({ url, method: 'GET', redirect: 'follow' })
+      job.request = request
+      request.setHeader('User-Agent', 'Mozilla/5.0 Electron-Music-Updater')
+
+      request.on('response', (response) => {
+        if (job.canceled) {
+          try { response.destroy?.() } catch (_) {}
+          return
+        }
+        const status = Number(response.statusCode) || 0
+        if (status >= 400) {
+          fail(`服务器返回 HTTP ${status}`)
+          return
+        }
+
+        const rawLength = response.headers['content-length']
+        const total = Number(Array.isArray(rawLength) ? rawLength[0] : rawLength) || 0
+        let received = 0
+        let last = 0
+        const writer = fs.createWriteStream(part)
+        job.writer = writer
+
+        writer.on('error', (err) => fail(err.message))
+        writer.on('drain', () => {
+          try { response.resume?.() } catch (_) {}
+        })
+
+        response.on('data', (chunk) => {
+          if (job.canceled || job.finished) return
+          received += chunk.length
+          try {
+            if (writer.write(chunk) === false) response.pause?.()
+          } catch (err) {
+            fail(err.message)
+            return
+          }
+          const now = Date.now()
+          if (now - last > 120) {
+            last = now
+            send({ phase: 'progress', received, total })
+          }
+        })
+
+        response.on('end', () => {
+          if (job.canceled || job.finished) return
+          writer.end(() => {
+            if (job.canceled || job.finished) return
+            try {
+              fs.renameSync(part, file)
+            } catch (err) {
+              fail(err.message)
+              return
+            }
+            done(received, total)
+          })
+        })
+
+        response.on('aborted', () => fail('下载被中断'))
+        response.on('error', (err) => fail(err.message))
       })
-      const total = Number(res.headers['content-length']) || 0
-      let received = 0
-      let last = 0
-      const writer = fs.createWriteStream(file)
-      res.data.on('data', (chunk) => {
-        if (job.canceled) { res.data.destroy(); return }
-        received += chunk.length
-        const now = Date.now()
-        if (now - last > 120) {
-          last = now
-          send({ phase: 'progress', received, total })
+
+      request.on('error', (err) => {
+        if (job.canceled) return
+        const message = String(err?.message || err)
+        if (/CERT|certificate/i.test(message)) {
+          fail(`HTTPS 证书校验失败（${message}）`)
+        } else {
+          fail(message)
         }
       })
-      res.data.pipe(writer)
-      writer.on('finish', () => {
-        updateDownloads.delete(id)
-        send({ phase: 'done', received, total, file })
-      })
-      writer.on('error', (err) => {
-        updateDownloads.delete(id)
-        send({ phase: 'error', error: err.message })
-      })
+
+      request.end()
     } catch (err) {
-      updateDownloads.delete(id)
-      send({ phase: 'error', error: err.message })
+      fail(err.message)
     }
   })()
 
@@ -403,7 +470,13 @@ ipcMain.handle('update-download', async (e, { url, fileName }) => {
 
 ipcMain.handle('update-cancel', (_e, id) => {
   const job = updateDownloads.get(id)
-  if (job) job.canceled = true
+  if (job) {
+    job.canceled = true
+    job.finished = true
+    try { job.request?.abort() } catch (_) {}
+    try { job.writer?.destroy() } catch (_) {}
+    try { if (fs.existsSync(job.part)) fs.unlinkSync(job.part) } catch (_) {}
+  }
   updateDownloads.delete(id)
   return { ok: true }
 })
