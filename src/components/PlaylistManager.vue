@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import api from '../utils/windowApi'
 import { getCookie } from '../utils/authority'
 import { useUiStore } from '../store/uiStore'
+import { usePlaylistStore } from '../store/playlistStore'
 import {
   createPlaylist,
   updatePlaylist,
@@ -22,6 +23,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved'])
 
 const ui = useUiStore()
+const playlistStore = usePlaylistStore()
 const busy = ref(false)
 const error = ref('')
 
@@ -89,6 +91,8 @@ async function submitCreate() {
     const res = await createPlaylist({ name: value, privacy: privacy.value ? 10 : 0 })
     const created = res?.playlist || { id: res?.id, name: value }
     ui.toast(`歌单「${value}」已创建`)
+    playlistStore.rememberCreated(created, value)
+    playlistStore.invalidate()
     emit('saved', { mode: 'create', playlist: created })
   } catch (err) {
     error.value = err?.response?.data?.message || err?.message || '创建失败，请确认已登录'
@@ -118,6 +122,7 @@ async function submitEdit() {
       if (res?.code !== 200) ui.toast('名称已保存，但封面上传失败（可稍后重试）', 'error')
     }
     ui.toast(cover.value ? '歌单信息已更新' : '歌单信息已保存')
+    playlistStore.invalidate()
     emit('saved', { mode: 'edit', name: value, desc: desc.value.trim(), coverUrl: cover.value?.dataUrl || '' })
   } catch (err) {
     error.value = err?.response?.data?.message || err?.message || '保存失败'

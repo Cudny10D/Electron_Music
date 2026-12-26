@@ -5,6 +5,7 @@ import { getUserPlaylist } from '../api/user'
 import { createPlaylist, updatePlaylist } from '../api/playlist'
 import { useUserStore } from '../store/userStore'
 import { useUiStore } from '../store/uiStore'
+import { usePlaylistStore } from '../store/playlistStore'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -15,6 +16,7 @@ const emit = defineEmits(['close'])
 const router = useRouter()
 const user = useUserStore()
 const ui = useUiStore()
+const playlistStore = usePlaylistStore()
 
 const playlists = ref([])
 const loading = ref(false)
@@ -80,6 +82,8 @@ async function createAndAdd() {
     const added = await updatePlaylist({ op: 'add', pid, tracks: props.song.id })
     if (added?.code && added.code !== 200) throw new Error(added?.message || added?.msg || '添加失败')
     ui.toast(`已新建「${name}」并添加`)
+    playlistStore.rememberCreated({ id: pid, name }, name)
+    playlistStore.invalidate()
     close()
   } catch (err) {
     error.value = err?.response?.data?.message || err?.message || '创建失败，请确认已登录'

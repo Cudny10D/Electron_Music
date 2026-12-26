@@ -338,8 +338,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
     width: 46px;
     height: 22px;
     padding: 0 4px;
-    border: 1px solid rgba(0, 0, 0, 0.22);
-    background: #fff;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
     color: var(--ink);
     font-family: var(--font-mono);
     font-size: 11px;
@@ -356,8 +356,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
   flex: 1;
   height: 26px;
   padding: 0 8px;
-  border: 1px solid rgba(0, 0, 0, 0.22);
-  background: #fff;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: 11px;

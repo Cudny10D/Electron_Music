@@ -5,7 +5,11 @@ import './styles/main.scss'
 import App from './App.vue'
 import router from './router/router'
 import pinia from './store/pinia'
-import { bootstrap } from './bootstrap'
+import { bootstrap, syncBootstrap } from './bootstrap'
+
+// 先把 localStorage 里的设置/布局/主题同步恢复到 store，再挂载：
+// 否则首帧永远按默认 layout 渲染，等异步 bootstrap 回来才切，启动时布局会闪。
+syncBootstrap()
 
 const app = createApp(App)
 

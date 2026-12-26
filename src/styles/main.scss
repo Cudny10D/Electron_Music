@@ -32,6 +32,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* ---------------- 1.0.6 原版：暖白纸面 + 橄榄绿 ---------------- */
   --paper: #efede8;
   --paper-2: #e6e3db;
@@ -64,6 +65,7 @@
   --titlebar-bg: rgba(239, 237, 232, 0.72);
   --player-bg: rgba(239, 237, 232, 0.76);
   --panel-bg: rgba(247, 246, 242, 0.8);
+  --panel-bg-strong: rgba(247, 246, 242, 0.95);
   --glass-panel: rgba(247, 246, 242, 0.56);
   --glass-edge: rgba(255, 255, 255, 0.55);
   --field-bg: rgba(247, 246, 242, 0.55);
@@ -177,6 +179,7 @@ body {
 
 /* ---------------- 暗色 ---------------- */
 html[data-theme='dark'] {
+  color-scheme: dark;
   --paper: #141410;
   --paper-2: #1b1a15;
   --surface: #1d1c16;
@@ -208,6 +211,7 @@ html[data-theme='dark'] {
   --titlebar-bg: rgba(22, 21, 17, 0.7);
   --player-bg: rgba(22, 21, 17, 0.74);
   --panel-bg: rgba(24, 24, 19, 0.78);
+  --panel-bg-strong: rgba(24, 24, 19, 0.95);
   --glass-panel: rgba(28, 28, 22, 0.6);
   --glass-edge: rgba(255, 255, 255, 0.12);
   --field-bg: rgba(236, 232, 220, 0.06);

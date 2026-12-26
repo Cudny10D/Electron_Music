@@ -105,13 +105,16 @@ function hookFlush() {
   if (flushHooked || typeof window === 'undefined') return
   flushHooked = true
   window.addEventListener('beforeunload', flushPersist)
+  // Electron 里窗口被直接关闭/销毁时 beforeunload 不一定触发，pagehide 兜底
+  window.addEventListener('pagehide', flushPersist)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPersist()
   })
 }
 
-export function attachPersist(store, paths = PATHS[store.$id]) {
+export function attachPersist(store, paths = PATHS[store.$id], options = {}) {
   const key = store.$id
+  const debounceMs = options.debounce == null ? 120 : Number(options.debounce)
 
   const snapshot = (state) => {
     if (!paths) return { ...state }
@@ -134,6 +137,18 @@ export function attachPersist(store, paths = PATHS[store.$id]) {
     (mutation, state) => {
       pendingWrites.set(key, snapshot(state))
       clearTimeout(writeTimers.get(key))
+      if (debounceMs <= 0) {
+        // 关键设置（settingsStore）立即落盘，进程被关闭/强杀也不丢
+        const data = pendingWrites.get(key)
+        pendingWrites.delete(key)
+        writeTimers.delete(key)
+        try {
+          localStorage.setItem(key, JSON.stringify(data))
+        } catch (err) {
+          // 配额不足时忽略
+        }
+        return
+      }
       writeTimers.set(
         key,
         setTimeout(() => {
@@ -145,7 +160,7 @@ export function attachPersist(store, paths = PATHS[store.$id]) {
           } catch (err) {
             // 配额不足时忽略
           }
-        }, 120)
+        }, debounceMs)
       )
     },
     { detached: true }

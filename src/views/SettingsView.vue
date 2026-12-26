@@ -1223,7 +1223,7 @@ onBeforeUnmount(() => observer?.disconnect())
             </div>
           </div>
 
-          <div class="row">
+          <div v-if="settings.devUnlocked" class="row">
             <div class="row__label">
               开发者模式
               <span class="row__note">关于页底部连点 7 次也可切换</span>
@@ -1558,7 +1558,10 @@ onBeforeUnmount(() => observer?.disconnect())
     align-items: flex-end;
     justify-content: space-between;
     gap: 24px;
-    margin-bottom: 26px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    background: var(--panel-bg-strong, var(--panel-bg));
+    border: 1px solid var(--line);
   }
 
   &__search {
@@ -1569,9 +1572,9 @@ onBeforeUnmount(() => observer?.disconnect())
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--line-strong);
-    background: var(--field-bg);
+    background: var(--surface-2);
     color: var(--muted);
-    transition: border-color 0.16s, color 0.16s;
+    transition: border-color 0.16s, color 0.16s, background 0.16s;
 
     &:focus-within {
       border-color: var(--ink);
@@ -1581,6 +1584,7 @@ onBeforeUnmount(() => observer?.disconnect())
     input {
       flex: 1;
       min-width: 0;
+      background: transparent;
       font-size: 12px;
       color: var(--ink);
 
@@ -1626,18 +1630,21 @@ onBeforeUnmount(() => observer?.disconnect())
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 14px 10px 12px;
+  background: var(--panel-bg-strong, var(--panel-bg));
+  border: 1px solid var(--line);
 
   &__cap {
     color: var(--faint);
     font-size: 10px;
-    padding: 0 0 10px 12px;
+    padding: 2px 6px 10px;
   }
 
   &__item {
     display: flex;
     align-items: baseline;
     gap: 10px;
-    padding: 7px 12px;
+    padding: 7px 10px;
     text-align: left;
     font-size: 13px;
     color: var(--ink-soft);
@@ -1663,7 +1670,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
   &__reset {
     margin-top: 18px;
-    margin-left: 12px;
+    margin-left: 4px;
     align-self: flex-start;
     padding: 5px 0;
     color: var(--faint);
@@ -1681,7 +1688,7 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .panel {
-  background: var(--panel-bg);
+  background: var(--panel-bg-strong, var(--panel-bg));
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--line);
@@ -1822,7 +1829,8 @@ onBeforeUnmount(() => observer?.disconnect())
   overflow: auto;
   border: 1px solid var(--line);
   padding: 12px 14px;
-  background: var(--panel-bg-solid, rgba(255, 255, 255, 0.6));
+  background: var(--surface);
+  color: var(--ink-soft);
 }
 
 .accent__picker {
@@ -1912,7 +1920,7 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .dev-update__err {
-  color: #a93226;
+  color: var(--danger);
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1938,26 +1946,33 @@ onBeforeUnmount(() => observer?.disconnect())
 
 .sel {
   padding: 7px 10px;
-  border: 1px solid rgba(0, 0, 0, 0.28);
-  background: #fff;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
   color: var(--ink);
   font-size: 11px;
   letter-spacing: 0.06em;
   cursor: pointer;
   min-width: 132px;
+  color-scheme: inherit;
+
+  option {
+    background: var(--surface);
+    color: var(--ink);
+  }
 }
 
 .color-mini {
   width: 34px;
   height: 26px;
   padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.28);
-  background: #fff;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
   cursor: pointer;
 }
 
 .dev-input--wide {
   width: 320px;
+  max-width: 100%;
   text-align: left;
 }
 
@@ -1992,8 +2007,8 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .keys__record {
-  border: 1px dashed rgba(0, 0, 0, 0.32);
-  background: rgba(255, 255, 255, 0.6);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
   cursor: pointer;
   padding: 4px 10px;
   color: var(--ink);
@@ -2015,14 +2030,18 @@ onBeforeUnmount(() => observer?.disconnect())
 .dev-input {
   width: 96px;
   padding: 7px 10px;
-  border: 1px solid rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line-strong);
   border-radius: 0;
-  background: #fff;
+  background: var(--surface-2);
   color: var(--ink);
   font-size: 12px;
   text-align: right;
   font-weight: 600;
   appearance: textfield;
+
+  &::placeholder {
+    color: var(--faint);
+  }
 
   &:focus {
     outline: none;
@@ -2258,6 +2277,10 @@ onBeforeUnmount(() => observer?.disconnect())
   &__combo {
     font-size: 10px;
     color: var(--muted);
+
+    &.keys__record {
+      color: var(--ink);
+    }
   }
 }
 
@@ -2345,8 +2368,9 @@ onBeforeUnmount(() => observer?.disconnect())
   align-items: center;
   gap: 18px;
   padding: 16px 20px;
-  margin-bottom: 24px;
-  border-radius: 4px;
+  margin-bottom: 16px;
+  background: var(--panel-bg-strong, var(--panel-bg));
+  border: 1px solid var(--line);
 }
 
 .profile__avatar {
@@ -2408,8 +2432,7 @@ onBeforeUnmount(() => observer?.disconnect())
   z-index: 60;
   width: 224px;
   padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border: 1px solid var(--line-strong);
   background: var(--paper);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
   backdrop-filter: blur(22px) saturate(160%);
@@ -2421,7 +2444,6 @@ onBeforeUnmount(() => observer?.disconnect())
   align-items: center;
   gap: 9px;
   padding: 6px;
-  border-radius: 3px;
   cursor: pointer;
   color: var(--ink-soft);
   transition: background 0.15s, color 0.15s;
@@ -2444,7 +2466,6 @@ onBeforeUnmount(() => observer?.disconnect())
   width: 18px;
   height: 18px;
   border: 0;
-  border-radius: 3px;
   background: transparent;
   color: var(--faint);
   font-size: 14px;

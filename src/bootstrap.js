@@ -13,26 +13,44 @@ import { initSecretStore } from './utils/secretStore'
 import { initPlayerBridge, maybeAutoPlayOnStart, restoreLast } from './utils/player'
 import { getLikelist, getUserProfile } from './api/user'
 
-export async function bootstrap() {
+let syncDone = false
+
+/**
+ * 同步恢复本地持久化并应用主题/布局/字体。
+ * 必须在 app.mount() 之前调用：否则 App 先用默认 layout='side' 渲染，
+ * 等 bootstrap 异步读完 localStorage 再切回 top，启动时会闪一下侧边栏。
+ */
+export function syncBootstrap() {
+  if (syncDone) return
+  syncDone = true
+
+  const settings = useSettingsStore(pinia)
   const player = usePlayerStore(pinia)
   const user = useUserStore(pinia)
-  const settings = useSettingsStore(pinia)
   const history = useHistoryStore(pinia)
   const search = useSearchStore(pinia)
-  const downloads = useDownloadStore(pinia)
   const local = useLocalStore(pinia)
 
-  // 登录态是密文存储的，必须先解密进内存，后面的 store 才读得到 cookie
-  await initSecretStore()
-
-  // 先恢复本地持久化，再让主进程的设置覆盖
-  attachPersist(settings)
+  attachPersist(settings, undefined, { debounce: 0 })
   settings.migrateSwiftUI()
+  settings.apply()
   attachPersist(player)
   attachPersist(user)
   attachPersist(history)
   attachPersist(search)
   attachPersist(local)
+}
+
+export async function bootstrap() {
+  const player = usePlayerStore(pinia)
+  const user = useUserStore(pinia)
+  const settings = useSettingsStore(pinia)
+  const downloads = useDownloadStore(pinia)
+
+  syncBootstrap()
+
+  // 登录态是密文存储的，必须先解密进内存，后面的 store 才读得到 cookie
+  await initSecretStore()
 
   // 主进程的字节进度 -> 队列 store（shim 里是空实现，浏览器环境不会报错）
   api.onDownloadProgress((event, payload) => downloads.onProgress(payload))

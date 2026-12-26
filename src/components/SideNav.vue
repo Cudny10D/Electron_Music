@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { usePlayerStore } from '../store/playerStore'
 import { useUserStore } from '../store/userStore'
 import { useDownloadStore } from '../store/downloadStore'
-import { getUserPlaylist } from '../api/user'
+import { usePlaylistStore } from '../store/playlistStore'
 import Icon from './Icon.vue'
 import PlaylistManager from './PlaylistManager.vue'
 import brandIcon from '../assets/icon/icon-512.png'
@@ -15,6 +15,7 @@ const router = useRouter()
 const player = usePlayerStore()
 const user = useUserStore()
 const downloads = useDownloadStore()
+const playlistStore = usePlaylistStore()
 const version = pkg.version
 
 /** 主导航：和横板的「品牌 + 横向导航」区分开，这里只放发现入口 */
@@ -34,58 +35,18 @@ const MINE = [
   { id: 'cloud', label: '我的音乐网盘', icon: 'cloud', to: '/cloud' }
 ]
 
-const playlists = ref([])
-const loading = ref(false)
+const loading = computed(() => playlistStore.loading)
 const myOpen = ref(true)
 const createdOpen = ref(true)
 const collectedOpen = ref(true)
 const createOpen = ref(false)
 
-// 切到横板再切回来时 SideNav 会重建；60 秒内直接复用上次的 /user/playlist，
-// 避免每次切布局都重新请求 40 个歌单。
-const PLAYLIST_CACHE_TTL = 60 * 1000
-let playlistCache = { uid: null, at: 0, list: [] }
-
 const created = computed(() =>
-  playlists.value.filter((p) => p.creatorId === user.user?.userId && p.specialType !== 5)
+  playlistStore.items.filter((p) => p.creatorId === user.user?.userId && p.specialType !== 5)
 )
 const collected = computed(() =>
-  playlists.value.filter((p) => p.creatorId !== user.user?.userId)
+  playlistStore.items.filter((p) => p.creatorId !== user.user?.userId)
 )
-
-async function loadPlaylists(force = false) {
-  if (!user.loggedIn || !user.user?.userId) {
-    playlists.value = []
-    playlistCache = { uid: null, at: 0, list: [] }
-    return
-  }
-  const uid = user.user.userId
-  if (
-    !force &&
-    playlistCache.uid === uid &&
-    Date.now() - playlistCache.at < PLAYLIST_CACHE_TTL
-  ) {
-    playlists.value = playlistCache.list
-    return
-  }
-  loading.value = true
-  try {
-    const res = await getUserPlaylist({ uid, limit: 40 })
-    const list = (res?.playlist || []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      cover: p.coverImgUrl,
-      creatorId: p.creator?.userId,
-      specialType: p.specialType
-    }))
-    playlists.value = list
-    playlistCache = { uid, at: Date.now(), list }
-  } catch (err) {
-    playlists.value = []
-  } finally {
-    loading.value = false
-  }
-}
 
 function isActive(id) {
   if (id === 'home') return route.name === 'home'
@@ -107,13 +68,16 @@ function openPlaylist(id) {
 
 function onPlaylistSaved() {
   createOpen.value = false
-  loadPlaylists(true)
+  // 歌单数据由 playlistStore 统一刷新（PlaylistManager 保存成功后已 invalidate）
 }
 
 const hasPendingDownloads = computed(() => downloads.pendingCount > 0)
 
-onMounted(loadPlaylists)
-watch(() => user.loggedIn, () => loadPlaylists(true))
+onMounted(() => playlistStore.load())
+watch(
+  () => user.user?.userId || null,
+  () => playlistStore.load(true)
+)
 </script>
 
 <template>
