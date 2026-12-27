@@ -28,6 +28,8 @@ const ICONS = {
   'mode-shuffle':
     '<path d="M16 3.5h5v5"/><path d="M4 20.5 21 3.5"/><path d="M21 16v5h-5"/><path d="M15.5 15.5 21 21"/><path d="M4 4l4.5 4.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  maximize: '<path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/>',
+  'picture-in-picture': '<rect x="3" y="4.5" width="18" height="14" rx="1.5"/><rect x="12" y="11" width="7" height="4.5" rx="0.8" fill="currentColor" stroke="none"/>',
   min: '<path d="M5 12h14"/>',
   max: '<rect x="5.5" y="5.5" width="13" height="13"/>',
   restore: '<rect x="8.5" y="8.5" width="10" height="10"/><path d="M5.5 15.5v-10h10"/>',

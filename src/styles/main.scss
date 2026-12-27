@@ -65,8 +65,11 @@
   --titlebar-bg: rgba(239, 237, 232, 0.72);
   --player-bg: rgba(239, 237, 232, 0.76);
   --panel-bg: rgba(247, 246, 242, 0.8);
-  --panel-bg-strong: rgba(247, 246, 242, 0.95);
   --glass-panel: rgba(247, 246, 242, 0.56);
+  --glass-alpha: 0;
+  --glass-card: rgba(247, 246, 242, var(--glass-alpha));
+  /* 手机分享/更新提示面板固定 85% 不透明，不随毛玻璃透明度设置变化 */
+  --glass-fixed-85: rgba(247, 246, 242, 0.85);
   --glass-edge: rgba(255, 255, 255, 0.55);
   --field-bg: rgba(247, 246, 242, 0.55);
   --row-current: rgba(247, 246, 242, 0.5);
@@ -103,7 +106,13 @@
   --shadow-3: 0 20px 48px rgba(30, 26, 16, 0.18);
 
   --titlebar: 64px;
-  --player: 74px;
+  /* 左下角浮窗：Hydrogen MusicWidget 式横条，760 x 65，底部 24px；
+     侧栏布局下居中于右侧内容区，顶部布局居中于窗口。
+     --player = 65 + 24 + 8，用于内容区滚动留白与右侧抽屉的 bottom 偏移。 */
+  --mini-player-w: 760px;
+  --mini-player-h: 65px;
+  --mini-player-bottom: 24px;
+  --player: 97px;
   --gutter: clamp(40px, 2vw, 64px);
   --page-max: 1760px;
   --rail: 296px;
@@ -211,8 +220,9 @@ html[data-theme='dark'] {
   --titlebar-bg: rgba(22, 21, 17, 0.7);
   --player-bg: rgba(22, 21, 17, 0.74);
   --panel-bg: rgba(24, 24, 19, 0.78);
-  --panel-bg-strong: rgba(24, 24, 19, 0.95);
   --glass-panel: rgba(28, 28, 22, 0.6);
+  --glass-card: rgba(28, 28, 22, var(--glass-alpha));
+  --glass-fixed-85: rgba(28, 28, 22, 0.85);
   --glass-edge: rgba(255, 255, 255, 0.12);
   --field-bg: rgba(236, 232, 220, 0.06);
   --row-current: rgba(236, 232, 220, 0.07);
@@ -519,6 +529,7 @@ input {
    再叠一层极细的噪点（acrylic 的颗粒感靠这个，纯 blur 会显得像塑料）。 */
 .hb-acrylic {
   isolation: isolate;
+  background: var(--glass-card);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
@@ -586,6 +597,98 @@ html.np-open .titlebar {
 
 .hb-lift:hover {
   transform: translateY(-2px);
+}
+
+/* ---- 列表 stagger：首页/搜索/歌单/设置等新渲染的内容错峰入场 ---- */
+@keyframes hb-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.home .daily,
+.home .latest__list > .latest__row,
+.home .charts__list > .chart,
+.grid > .card,
+.search .artists > .artist,
+.tracks > .track,
+.queue__list > .queue__item,
+.dl__list > .dl__task,
+.comments__list > .comment,
+.library__grid > .lib-card,
+.dl-tiles > .dl-tile,
+.library__list > .library__row,
+.file-list > .list-item,
+.library__list-body > .library__row,
+.dl-rows > .dl-row,
+.settings .profile,
+.settings .nav__item,
+.settings .panel {
+  animation: hb-stagger-in 0.52s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
+}
+
+@for $i from 1 through 24 {
+  .home .latest__list > .latest__row:nth-child(#{$i}),
+  .home .charts__list > .chart:nth-child(#{$i}),
+  .grid > .card:nth-child(#{$i}),
+  .search .artists > .artist:nth-child(#{$i}),
+  .tracks > .track:nth-child(#{$i}),
+  .queue__list > .queue__item:nth-child(#{$i}),
+  .dl__list > .dl__task:nth-child(#{$i}),
+  .comments__list > .comment:nth-child(#{$i}),
+  .library__grid > .lib-card:nth-child(#{$i}),
+  .dl-tiles > .dl-tile:nth-child(#{$i}),
+  .library__list > .library__row:nth-child(#{$i}),
+  .file-list > .list-item:nth-child(#{$i}),
+  .library__list-body > .library__row:nth-child(#{$i}),
+  .dl-rows > .dl-row:nth-child(#{$i}),
+  .settings .nav__item:nth-child(#{$i}),
+  .settings .panel:nth-child(#{$i}) {
+    animation-delay: #{(($i - 1) * 32)}ms;
+  }
+}
+
+/* 页面滚到最底部后继续向下滚：内容被轻轻拉起再弹回（滚轮到底回弹） */
+@keyframes hb-bottom-bounce {
+  0% {
+    transform: translateY(0);
+  }
+  18% {
+    transform: translateY(-13px);
+  }
+  38% {
+    transform: translateY(-3px);
+  }
+  58% {
+    transform: translateY(4px);
+  }
+  78% {
+    transform: translateY(-1px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.hb-bottom-bounce {
+  animation: hb-bottom-bounce 0.56s cubic-bezier(0.22, 0.8, 0.28, 1);
+}
+
+/* 队列 / 下载等右侧浮层：从右侧滑入、滑出 */
+.drawer-right-enter-active,
+.drawer-right-leave-active {
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+}
+
+.drawer-right-enter-from,
+.drawer-right-leave-to {
+  transform: translateX(100%);
+  opacity: 0;
 }
 
 /* 路由过渡 */

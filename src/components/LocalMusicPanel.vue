@@ -59,7 +59,7 @@ onMounted(() => {
       </div>
     </header>
 
-    <div v-if="local.folders.length" class="local__folders">
+    <div v-if="local.folders.length" class="local__folders hb-acrylic">
       <span class="hb-label local__folders-cap">SCAN FOLDERS</span>
       <span v-for="dir in local.folders" :key="dir" class="local__folder hb-clamp-1" :title="dir">
         <Icon name="folder" :size="12" />
@@ -67,9 +67,9 @@ onMounted(() => {
         <button class="local__folder-x" title="移除目录" @click="local.removeFolder(dir)"><Icon name="close" :size="11" /></button>
       </span>
     </div>
-    <p v-else class="local__tip hb-mono">还没有添加本地目录。点「添加目录」选择存放音乐的文件夹，或勾选「包含下载目录」。</p>
+    <p v-else class="local__tip hb-mono hb-acrylic">还没有添加本地目录。点「添加目录」选择存放音乐的文件夹，或勾选「包含下载目录」。</p>
 
-    <p v-if="local.error" class="local__error hb-mono">{{ local.error }}</p>
+    <p v-if="local.error" class="local__error hb-mono hb-acrylic">{{ local.error }}</p>
 
     <!-- 下载目录里的音频 -->
     <div class="local__group">
@@ -175,6 +175,7 @@ onMounted(() => {
   }
 
   &__folders {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -182,7 +183,6 @@ onMounted(() => {
     padding: 10px 12px;
     margin-bottom: 24px;
     border: 1px solid var(--line);
-    background: var(--panel-bg);
   }
 
   &__folders-cap {
@@ -219,10 +219,10 @@ onMounted(() => {
 
   &__tip,
   &__error {
+    position: relative;
     padding: 10px 14px;
     margin-bottom: 24px;
     border-left: 2px solid var(--line-strong);
-    background: var(--panel-bg);
     font-size: 9px;
     line-height: 1.7;
     color: var(--muted);

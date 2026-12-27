@@ -9,6 +9,7 @@ export const useSearchStore = defineStore('searchStore', {
     playlists: [],
     artists: [],
     albums: [],
+    mvs: [],
     loading: false,
     error: null,
     tab: 'songs',
@@ -26,12 +27,14 @@ export const useSearchStore = defineStore('searchStore', {
       this.playlists = []
       this.artists = []
       this.albums = []
+      this.mvs = []
 
       const tasks = [
         { type: 1, limit: 50, apply: (d) => (this.songs = mapSongsPlayableStatus(d.result?.songs) || []) },
         { type: 1000, limit: 24, apply: (d) => (this.playlists = d.result?.playlists || []) },
         { type: 100, limit: 12, apply: (d) => (this.artists = d.result?.artists || []) },
-        { type: 10, limit: 24, apply: (d) => (this.albums = d.result?.albums || []) }
+        { type: 10, limit: 24, apply: (d) => (this.albums = d.result?.albums || []) },
+        { type: 1004, limit: 24, apply: (d) => (this.mvs = d.result?.mvs || []) }
       ]
 
       try {
@@ -42,7 +45,7 @@ export const useSearchStore = defineStore('searchStore', {
               .catch(() => {})
           )
         )
-        if (!this.songs.length && !this.playlists.length && !this.albums.length && !this.artists.length) {
+        if (!this.songs.length && !this.playlists.length && !this.albums.length && !this.artists.length && !this.mvs.length) {
           this.error = '没有找到相关结果'
         }
       } catch (err) {

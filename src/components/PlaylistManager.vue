@@ -288,7 +288,6 @@ const coverPreview = computed(() => cover.value?.dataUrl || '')
   flex-direction: column;
   gap: 14px;
   padding: 20px 22px 18px;
-  background: var(--panel-bg);
   border: 1px solid var(--line-strong);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.32);
 

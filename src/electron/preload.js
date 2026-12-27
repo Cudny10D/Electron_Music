@@ -73,6 +73,18 @@ contextBridge.exposeInMainWorld('windowApi', {
 
   // 自定义背景
   chooseImage: () => ipcRenderer.invoke('choose-image'),
+  chooseVideoFile: () => ipcRenderer.invoke('choose-video-file'),
+  resolveBilibili: (input, opts) => ipcRenderer.invoke('resolve-bilibili', { input, useAuth: !!opts?.useAuth }),
+  resolveVideoSource: (input) => ipcRenderer.invoke('resolve-video-source', input),
+  biliLoginQr: () => ipcRenderer.invoke('bili-login-qr'),
+  biliLoginPoll: (key) => ipcRenderer.invoke('bili-login-poll', key),
+  biliAuthGet: () => ipcRenderer.invoke('bili-auth-get'),
+  biliAuthClear: () => ipcRenderer.invoke('bili-auth-clear'),
+  onMvCacheProgress: (cb) => {
+    const handler = (_e, data) => cb(data)
+    ipcRenderer.on('mv-cache-progress', handler)
+    return () => ipcRenderer.off('mv-cache-progress', handler)
+  },
 
   // 本地音乐 / 歌单封面
   pickLocalFolders: () => ipcRenderer.invoke('local-pick-folders'),

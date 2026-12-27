@@ -472,7 +472,6 @@ import { secretRemove } from '../utils/secretStore'
   gap: 26px;
   padding-left: 20px;
   border-bottom: 1px solid var(--line-strong);
-  background: var(--titlebar-bg);
   box-shadow: inset 0 1px 0 var(--glass-edge);
   -webkit-app-region: drag;
   z-index: 50;
@@ -743,7 +742,6 @@ import { secretRemove } from '../utils/secretStore'
   right: 0;
   width: 196px;
   padding: 6px 0;
-  background: var(--panel-bg);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   z-index: 70;
@@ -966,7 +964,6 @@ import { secretRemove } from '../utils/secretStore'
   top: calc(100% + 6px);
   left: 0;
   width: 300px;
-  background: var(--glass-panel);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow), inset 0 1px 0 var(--glass-edge);
   padding: 8px 0 6px;

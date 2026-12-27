@@ -111,7 +111,7 @@ function openDaily() {
           <button
             v-for="chart in home.toplists.slice(0, 5)"
             :key="chart.id"
-            class="chart"
+            class="chart hb-acrylic"
             @click="router.push({ name: 'playlist', params: { id: chart.id } })"
           >
             <span
@@ -200,6 +200,7 @@ function openDaily() {
 }
 
 .chart {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;

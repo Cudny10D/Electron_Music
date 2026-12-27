@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url')
 const Store = require('electron-store')
 const NodeID3 = require('node-id3')
 const registerShortcuts = require('./shortcuts')
+const { resolveBilibili, resolveVideoSource, createBiliQr, pollBiliQr } = require('./mvSources')
 
 /** 下载目录里的元数据索引：songId -> { path, title, artist, album, coverUrl }。
  *  本地扫描时用它把「歌名 - 歌手.mp3」反查回网易云 id，从而关联歌词与评论区。 */
@@ -549,6 +550,92 @@ ipcMain.handle('recheck-shortcuts', () => {
     return canceled ? null : filePaths[0]
   })
 
+  // MV / 背景视频：选择本地视频文件
+  ipcMain.handle('choose-video-file', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '选择本地视频',
+      properties: ['openFile'],
+      filters: [{ name: '视频', extensions: ['mp4', 'webm', 'm4v', 'mov', 'mkv'] }]
+    })
+    return canceled ? null : filePaths[0]
+  })
+
+  // ---- Bilibili 登录凭证：主进程加密落盘（系统 safeStorage / DPAPI），Cookie 不再进 localStorage ----
+  const BILI_AUTH_FILE = () => path.join(app.getPath('userData'), 'bilibili-auth.json')
+
+  function readEncryptedBiliAuth() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(BILI_AUTH_FILE(), 'utf8'))
+      if (!raw || !raw.cookie) return null
+      const cookie = secretAvailable() && raw.cookie ? safeStorage.decryptString(Buffer.from(raw.cookie, 'base64')) : ''
+      if (!cookie) return null
+      return { cookie, user: raw.user || null }
+    } catch (_) {
+      return null
+    }
+  }
+
+  function writeEncryptedBiliAuth(auth) {
+    try {
+      if (!auth?.cookie || !secretAvailable()) return false
+      const payload = {
+        v: 1,
+        cookie: safeStorage.encryptString(String(auth.cookie)).toString('base64'),
+        user: auth.user || null,
+        savedAt: Date.now()
+      }
+      fs.writeFileSync(BILI_AUTH_FILE(), JSON.stringify(payload, null, 2), 'utf8')
+      return true
+    } catch (_) {
+      return false
+    }
+  }
+
+  function clearEncryptedBiliAuth() {
+    try { if (fs.existsSync(BILI_AUTH_FILE())) fs.unlinkSync(BILI_AUTH_FILE()) } catch (_) {}
+  }
+
+  ipcMain.handle('bili-auth-get', () => readEncryptedBiliAuth())
+
+  ipcMain.handle('bili-auth-clear', () => {
+    clearEncryptedBiliAuth()
+    return { ok: true }
+  })
+
+  // MV / 背景视频：解析 B 站链接或 BV 号，并缓存纯视频流
+  ipcMain.handle('resolve-bilibili', async (e, payload) => {
+    const input = typeof payload === 'string' ? payload : payload?.input
+    // 渲染层只传 useAuth 标记，不再传明文 Cookie；主进程从加密存储读取
+    const auth = payload && typeof payload === 'object' && payload.useAuth ? readEncryptedBiliAuth() : null
+    const cookie = auth?.cookie || ''
+    if (payload && typeof payload === 'object' && payload.useAuth && !cookie) {
+      return { ok: false, error: '未找到已保存的 Bilibili 登录凭证，请重新扫码登录' }
+    }
+    const cacheDir = path.join(app.getPath('userData'), 'mv-cache')
+    return resolveBilibili(input, {
+      cacheDir,
+      cookie,
+      onProgress: (data) => {
+        try { if (!e.sender.isDestroyed()) e.sender.send('mv-cache-progress', data) } catch (_) {}
+      }
+    })
+  })
+
+  // 自动识别：本地路径 / file:// / 网络链接 / B 站链接
+  ipcMain.handle('resolve-video-source', async (_e, input) => resolveVideoSource(input))
+
+  // Bilibili 扫码登录（QR 由登录接口返回的 URL 生成）；轮询成功后 Cookie 在主进程加密保存，不回传渲染层
+  ipcMain.handle('bili-login-qr', async () => createBiliQr())
+  ipcMain.handle('bili-login-poll', async (_e, key) => {
+    const res = await pollBiliQr(key)
+    if (res?.ok && res.status === 0 && res.cookie) {
+      const saved = writeEncryptedBiliAuth({ cookie: res.cookie, user: res.user || null })
+      const { cookie, ...safe } = res
+      return { ...safe, saved, error: saved ? '' : 'Bilibili 登录凭证加密保存失败' }
+    }
+    return res
+  })
+
   /** 删除已下载的文件（可批量）。只删真实存在的文件，返回每个结果。 */
   ipcMain.handle('delete-files', (e, filePaths) => {
     const results = []
@@ -736,10 +823,27 @@ ipcMain.handle('recheck-shortcuts', () => {
       const target = dir && String(dir).trim() ? dir : resolveDownloadDir()
       fs.mkdirSync(target, { recursive: true })
 
-      const safeName = String(fileName || 'track.mp3').replace(/[\\/:*?"<>|]/g, '_')
-      // 按「文件分类方式」落到子目录里；没有则平铺
-      const targetDir = subDir ? path.join(dir, String(subDir).replace(/[\\/:*?"<>|]/g, '_')) : dir
-      try { fs.mkdirSync(targetDir, { recursive: true }) } catch (_) {}
+      // 单段目录/文件名的 Windows 兜底：非法字符、结尾点和空格、保留设备名
+      const segment = (value, fallback) => {
+        let s = String(value || '')
+          .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+          .replace(/[. ]+$/g, '')
+          .trim()
+          .slice(0, 90)
+        if (!s) s = fallback
+        if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(s)) s = `_${s}`
+        return s
+      }
+      const originalName = path.basename(String(fileName || 'track.mp3'))
+      const ext = path.extname(originalName) || '.mp3'
+      const safeName = `${segment(path.basename(originalName, ext), 'track')}${ext}`
+      // 按「文件分类方式」落到子目录里；没有则平铺，必须基于解析后的绝对 target
+      const parts = String(subDir || '')
+        .split(/[\\/]+/)
+        .map((part) => segment(part, ''))
+        .filter(Boolean)
+      const targetDir = parts.length ? path.join(target, ...parts) : target
+      fs.mkdirSync(targetDir, { recursive: true })
       filePath = path.join(targetDir, safeName)
       // 同名文件自动加序号，不覆盖
       let index = 1
@@ -824,10 +928,14 @@ ipcMain.handle('recheck-shortcuts', () => {
       removePartial(filePath)
       const job = id ? activeDownloads.get(id) : null
       const canceled = job?.canceled || err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError'
+      let message = err?.message || String(err)
+      if (!canceled && (err?.code === 'EPERM' || err?.code === 'EACCES')) {
+        message = '没有写入下载目录的权限。请检查 Windows 文件夹权限，或在设置中换一个下载目录。'
+      }
       return {
         ok: false,
         canceled,
-        error: canceled ? '已取消' : err?.message || String(err)
+        error: canceled ? '已取消' : message
       }
     } finally {
       if (id) activeDownloads.delete(id)

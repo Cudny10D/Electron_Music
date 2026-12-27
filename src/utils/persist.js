@@ -12,6 +12,7 @@ const PATHS = {
     'seekLive',
     'crossfade',
     'lyricSize',
+    'lyricInterlude',
     'transSize',
     'showLyric',
     'showTrans',
@@ -39,6 +40,7 @@ const PATHS = {
     // 双布局（侧边栏 / 顶部导航）与界面字体只存在本地，必须落盘
     'layout',
     'uiFont',
+    'glassOpacity',
     'autoLaunch',
     'autoLaunchMode',
     'gpuAccel',

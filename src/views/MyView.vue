@@ -7,6 +7,7 @@ import { useDownloadStore } from '../store/downloadStore'
 import { useLocalStore } from '../store/localStore'
 import { useHistoryStore } from '../store/historyStore'
 import { useUiStore } from '../store/uiStore'
+import { useMvStore } from '../store/mvStore'
 import { getUserPlaylist } from '../api/user'
 import { getPlaylistDetail, getPlaylistAll } from '../api/playlist'
 import { getUserSubAlbum, getUserSubMV } from '../api/album'
@@ -30,6 +31,7 @@ const downloads = useDownloadStore()
 const local = useLocalStore()
 const history = useHistoryStore()
 const ui = useUiStore()
+const mvStore = useMvStore()
 
 /**
  * 参考 Hydrogen MyMusic：左栏 = 两级标签（LibraryType）+ 带缩略图的条目列表，
@@ -380,9 +382,7 @@ function onSideItem(item) {
   else if (a.type === 'playlist') openPlaylist(a.id, item.playlist)
   else if (a.type === 'artist') router.push(`/artist/${a.id}`)
   else if (a.type === 'mv') {
-    const url = `https://music.163.com/mv?id=${a.id}`
-    window.open(url, '_blank', 'noopener')
-    ui.toast('MV 已在浏览器中打开')
+    if (!mvStore.openMv({ id: a.id, name: a.item?.name || '' })) ui.toast('没有可播放的 MV')
   }
   else if (a.type === 'album') openAlbum(a.id, a.item)
   else if (a.type === 'history') {
@@ -930,7 +930,6 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncTracker))
   flex-direction: column;
   max-height: calc(100vh - var(--titlebar) - var(--player) - 56px);
   min-height: 420px;
-  background: var(--glass-panel);
   border: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--glass-edge);
 
@@ -1747,7 +1746,6 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncTracker))
 
 .dl-card {
   position: relative;
-  background: var(--glass-panel);
   border: 1px solid var(--line);
   padding: 18px 20px 8px;
   box-shadow: inset 0 1px 0 var(--glass-edge);

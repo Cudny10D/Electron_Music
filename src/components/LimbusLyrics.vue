@@ -22,7 +22,8 @@ const props = defineProps({
   progress: { type: Number, default: 0 },
   duration: { type: Number, default: 0 },
   showTrans: { type: Boolean, default: true },
-  showRoma: { type: Boolean, default: false }
+  showRoma: { type: Boolean, default: false },
+  showLyric: { type: Boolean, default: true }
 })
 
 const emit = defineEmits(['toggle-lyric', 'toggle-trans', 'toggle-roma', 'toggle-comment'])
@@ -349,6 +350,7 @@ function onBarClick(event) {
       </svg>
     </div>
 
+    <template v-if="showLyric">
     <p
       v-for="w in orbitLines"
       :key="w.key"
@@ -390,6 +392,8 @@ function onBarClick(event) {
         ><span class="lb-char__in">{{ c.char }}</span></span>
       </p>
     </div>
+
+    </template>
 
     <footer class="lb__bar">
       <div class="lb__progress" @click="onBarClick">
@@ -444,7 +448,7 @@ function onBarClick(event) {
         </div>
 
         <div class="lb__tools">
-          <button class="lb__tool" :class="{ 'is-on': true }" title="歌词" @click="emit('toggle-lyric')">T</button>
+          <button class="lb__tool" :class="{ 'is-on': showLyric }" title="歌词" @click="emit('toggle-lyric')">T</button>
           <button class="lb__tool" :class="{ 'is-on': showTrans }" title="翻译" @click="emit('toggle-trans')">译</button>
           <button class="lb__tool" :class="{ 'is-on': showRoma }" title="罗马音" @click="emit('toggle-roma')">音</button>
           <button
@@ -963,6 +967,11 @@ function onBarClick(event) {
 <style lang="scss">
 /* 彩蛋页里点播放队列时，抽屉（z-index 60）要压在播放页（z-index 80）之上。
    QueuePanel 的 .queue[data-v-x] 优先级同为 0,2,0，这里再加一个 .queue 提权。 */
+body:has(.np--limbus) .player {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .np--limbus ~ .queue.queue {
   z-index: 90;
   /* 彩蛋的底部栏是 68px，不是主界面的 --player，抽屉要让开它 */

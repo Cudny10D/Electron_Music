@@ -119,6 +119,7 @@ export const useSettingsStore = defineStore('settingsStore', {
     crossfade: true,
     // 歌词
     lyricSize: 19,
+    lyricInterlude: 13,
     transSize: 12,
     showLyric: true,
     showTrans: true,
@@ -151,6 +152,8 @@ export const useSettingsStore = defineStore('settingsStore', {
     // 布局：side = 左侧边栏；top = 顶部导航
     layout: 'side',
     uiFont: 'system',
+    // 毛玻璃背景不透明度（0 = 全透明，100 = 接近实色）
+    glassOpacity: 0,
     autoLaunch: false,
     autoLaunchMode: 'minimized',
     gpuAccel: true,
@@ -205,6 +208,9 @@ export const useSettingsStore = defineStore('settingsStore', {
       root.style.setProperty('--on-accent', onAccentFor(this.accent))
       root.style.setProperty('--lyric-size', `${this.lyricSize}px`)
       root.style.setProperty('--trans-size', `${this.transSize}px`)
+      // 0-100 不透明度；CSS 里 --glass-card 用它给所有 hb-acrylic 卡片/侧栏/顶栏/底栏加主题底色
+      const glass = Math.min(100, Math.max(0, Number(this.glassOpacity) || 0))
+      root.style.setProperty('--glass-alpha', String(glass / 100))
 
       // 主题：auto 跟随系统
       const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
@@ -323,6 +329,7 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.seekLive = true
       this.crossfade = true
       this.lyricSize = 19
+      this.lyricInterlude = 13
       this.transSize = 12
       this.showLyric = true
       this.showTrans = true
@@ -346,6 +353,7 @@ export const useSettingsStore = defineStore('settingsStore', {
       this.updateSkipVersion = ''
       this.layout = 'side'
       this.uiFont = 'system'
+      this.glassOpacity = 0
       this.autoLaunch = false
       this.autoLaunchMode = 'minimized'
       this.gpuAccel = true

@@ -9,6 +9,7 @@ import { copyShare } from '../utils/share'
 import api from '../utils/windowApi'
 import { useUiStore } from '../store/uiStore'
 import { useSettingsStore } from '../store/settingsStore'
+import { useMvStore } from '../store/mvStore'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -27,6 +28,7 @@ const router = useRouter()
 const player = usePlayerStore()
 const ui = useUiStore()
 const settings = useSettingsStore()
+const mvStore = useMvStore()
 
 const selected = ref([])
 const allSelected = computed(() => props.songs.length > 0 && selected.value.length === props.songs.length)
@@ -96,6 +98,11 @@ function onRowClick(index) {
 function onPhone(song) {
   if (!song?.id) return ui.toast('这首歌没有可用的网易云 ID', 'error')
   ui.openPhoneShare({ type: 'song', id: song.id, name: song.name, sub: (song.ar || []).map((a) => a.name).join(' / ') })
+}
+
+function playMv(song) {
+  if (!song?.mv) return
+  mvStore.openMv({ id: song.mv, name: song.name })
 }
 
 function onLike(song) {
@@ -183,6 +190,14 @@ const count = computed(() => props.songs.length)
 
       <div class="track__act">
         <template v-if="song.local">
+          <button
+            v-if="song.mv"
+            class="hb-icon-btn track__act-btn"
+            title="播放 MV"
+            @click.stop="playMv(song)"
+          >
+            <Icon name="video" :size="15" />
+          </button>
           <button class="hb-icon-btn track__act-btn" title="下一首播放" @click.stop="addToNext(song)">
             <Icon name="queue" :size="15" />
           </button>

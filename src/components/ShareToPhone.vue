@@ -48,7 +48,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <template>
   <Transition name="phonefade">
     <div v-if="payload" class="phone" @click.self="close">
-      <div class="phone__card">
+      <div class="phone__card hb-acrylic">
         <button class="phone__x" title="关闭 (Esc)" @click="close">×</button>
 
         <div class="phone__head">
@@ -87,11 +87,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   backdrop-filter: blur(4px);
 }
 
+/* 无论毛玻璃透明度设置如何，手机分享面板都固定 85% 不透明 */
+.phone__card.hb-acrylic {
+  background: var(--glass-fixed-85) !important;
+}
+
 .phone__card {
   position: relative;
   width: 340px;
   padding: 20px 22px 16px;
-  background: var(--surface);
   border: 1px solid var(--ink);
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.12);
   display: flex;

@@ -17,7 +17,9 @@ const props = defineProps({
   /** 资源 id */
   id: { type: [String, Number], required: true },
   /** 每次加载条数 */
-  pageSize: { type: Number, default: 20 }
+  pageSize: { type: Number, default: 20 },
+  /** 侧边抽屉里使用：隐藏面板自带的 COMMENTS 标题行 */
+  hideHead: { type: Boolean, default: false }
 })
 
 const user = useUserStore()
@@ -218,7 +220,7 @@ watch(
 
 <template>
   <section class="comments">
-    <div class="hb-section comments__head">
+    <div v-if="!hideHead" class="hb-section comments__head">
       <span class="hb-label">COMMENTS</span>
       <h2 class="hb-section__title">评论</h2>
       <span class="hb-section__line" />

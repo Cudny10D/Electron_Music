@@ -11,6 +11,10 @@ import DownloadPanel from './components/DownloadPanel.vue'
 import ShareToPhone from './components/ShareToPhone.vue'
 import AddToPlaylistDialog from './components/AddToPlaylistDialog.vue'
 import UpdateNotice from './components/UpdateNotice.vue'
+import DownloadOrb from './components/DownloadOrb.vue'
+import MvPlayer from './components/MvPlayer.vue'
+import MvBackdrop from './components/MvBackdrop.vue'
+import { useMvStore } from './store/mvStore'
 
 // 全屏播放器带 P3R / Limbus 两个彩蛋 + 视频组件，体积最大；
 // 按需加载，首屏只解析主包。挂载后空闲时预取，点开时没有等待。
@@ -25,6 +29,7 @@ import { compareVersion, fetchLatestRelease, fetchReleaseFor, normalizeVersion, 
 import pkg from '../package.json'
 
 const ui = useUiStore()
+const mvStore = useMvStore()
 const player = usePlayerStore()
 const settings = useSettingsStore()
 const route = useRoute()
@@ -141,6 +146,52 @@ async function checkUpdateOnStart() {
   }
 }
 const bodyRef = ref(null)
+let bounceTimer = 0
+let lastBounceAt = 0
+let bounceEl = null
+
+// 取滚轮所在的可滚动容器：优先页面内部列表（云盘文件列表、我的音乐资料库等），
+// 否则回退到主滚动区 .body，这样几乎每个页面底部的滚动都能回弹。
+function pageScroller(target) {
+  const root = bodyRef.value
+  if (!root) return null
+  let el = target instanceof Element ? target : target?.parentElement
+  while (el && el !== root) {
+    const style = getComputedStyle(el)
+    if (
+      /(auto|scroll)/.test(style.overflowY) &&
+      el.scrollHeight > el.clientHeight + 1
+    ) {
+      return el
+    }
+    el = el.parentElement
+  }
+  return root
+}
+
+// 滚轮已经到页面底部还在继续往下滚：让滚动内容轻轻拉起再回弹。
+function onBodyWheel(event) {
+  const root = bodyRef.value
+  if (!root || event.deltaY <= 0) return
+  const el = pageScroller(event.target)
+  if (!el) return
+  if (el.scrollTop + el.clientHeight < el.scrollHeight - 1) return
+  const now = performance.now()
+  if (now - lastBounceAt < 560) return
+  lastBounceAt = now
+  if (bounceEl && bounceEl !== el) bounceEl.classList.remove('hb-bottom-bounce')
+  el.classList.remove('hb-bottom-bounce')
+  // 强制重排，连续触发时也能重新起动画
+  void el.offsetWidth
+  el.classList.add('hb-bottom-bounce')
+  bounceEl = el
+  clearTimeout(bounceTimer)
+  bounceTimer = window.setTimeout(() => {
+    if (bounceEl) bounceEl.classList.remove('hb-bottom-bounce')
+    bounceEl = null
+    bounceTimer = 0
+  }, 620)
+}
 
 /* ---- 桌面歌词：把播放状态推给独立浮窗 ---- */
 let lyricTimer = null
@@ -180,21 +231,29 @@ function scheduleLyricPush() {
 watch(
   () => [player.currentSong?.id, player.lyricLines, player.lyricIndex, settings.hideCredits, settings.theme],
   scheduleLyricPush,
-  { deep: false }
+  { deep: false, immediate: true }
 )
 api.onDesktopLyricRequestState && api.onDesktopLyricRequestState(pushDesktopLyric)
 
 // 滚动复位放在新页面入场前：离场动画还在播时不要突然跳回顶部
 function resetScroll() {
-  if (bodyRef.value) bodyRef.value.scrollTop = 0
+  if (bounceEl) bounceEl.classList.remove('hb-bottom-bounce')
+  bounceEl = null
+  if (bodyRef.value) {
+    bodyRef.value.scrollTop = 0
+    bodyRef.value.classList.remove('hb-bottom-bounce')
+  }
+  clearTimeout(bounceTimer)
+  bounceTimer = 0
 }
 
-// 全屏播放器打开时取消顶栏拖拽区。
+// 全屏播放器 / 右侧浮层 / MV / 对话框打开时取消顶栏拖拽区。
 // Electron 的 -webkit-app-region: drag 按元素矩形计算，不受 z-index 影响：
-// 顶栏那条 64px 的空白/间隙会盖在播放器上面，把「退出」和歌词/翻译开关的点击吃掉。
+// 顶栏那条 64px 的空白/间隙会盖在顶层浮层上面，把关闭按钮和顶部内容点击吃掉。
 watch(
-  () => ui.nowPlayingOpen,
-  (open) => document.documentElement.classList.toggle('np-open', open),
+  () => [ui.nowPlayingOpen, ui.queueOpen, ui.downloadsOpen, !!mvStore.open, !!ui.addToPlaylistSong],
+  ([np, queue, downloads, mv, playlist]) =>
+    document.documentElement.classList.toggle('np-open', !!(np || queue || downloads || mv || playlist)),
   { immediate: true }
 )
 
@@ -221,6 +280,7 @@ function onKeydown(event) {
 }
 
 onMounted(() => {
+  if (bodyRef.value) bodyRef.value.addEventListener('wheel', onBodyWheel, { passive: true })
   window.addEventListener('em:preview-update', previewNotice)
   window.addEventListener('keydown', onKeydown)
   // 启动 2.5s 后自动查一次更新（不阻塞首屏、失败静默）
@@ -238,6 +298,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  if (bodyRef.value) bodyRef.value.removeEventListener('wheel', onBodyWheel)
+  clearTimeout(bounceTimer)
   clearTimeout(layoutOutTimer)
   clearTimeout(layoutInTimer)
 })
@@ -280,11 +342,11 @@ onBeforeUnmount(() => {
     <NowPlaying v-if="ui.nowPlayingOpen" />
   </Transition>
 
-  <Transition name="fade">
+  <Transition name="drawer-right">
     <QueuePanel v-if="ui.queueOpen" />
   </Transition>
 
-  <Transition name="fade">
+  <Transition name="drawer-right">
     <DownloadPanel v-if="ui.downloadsOpen" />
   </Transition>
 
@@ -297,6 +359,9 @@ onBeforeUnmount(() => {
   </Transition>
 
   <ToastHost />
+  <DownloadOrb />
+  <MvBackdrop />
+  <MvPlayer />
   <UpdateNotice
     v-if="notice"
     :mode="notice.mode"
@@ -320,6 +385,13 @@ onBeforeUnmount(() => {
   padding-bottom: var(--player);
 }
 
+/* 浮窗改为浮在右侧内容区内部：shell 不再预留整条底带。
+   两侧布局都用 body 的底部内边距让最后一行能滚到浮窗上方，但内容区本身
+   可以直接画到窗口底部，不会被裁掉一整行。 */
+.shell--side .body {
+  padding-bottom: var(--player);
+}
+
 .shell--top :deep(.titlebar) {
   position: fixed;
   top: 0;
@@ -332,7 +404,7 @@ onBeforeUnmount(() => {
   display: flex;
   height: 100vh;
   overflow: hidden;
-  padding-bottom: var(--player);
+  padding-bottom: 0;
 }
 
 /* 布局切换的毛玻璃层：盖住整窗，切换瞬间把旧画面糊掉，

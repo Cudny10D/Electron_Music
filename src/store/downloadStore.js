@@ -141,6 +141,7 @@ export const useDownloadStore = defineStore('downloadStore', {
           url,
           fileName: task.fileName,
           dir: task.dir,
+          subDir: task.subDir || '',
           taskId: task.id,
           meta: { ...(task.meta || {}), lyric: lyricText, trans: transText }
         })

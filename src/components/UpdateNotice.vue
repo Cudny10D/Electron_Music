@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
 import MarkdownBlock from './MarkdownBlock.vue'
+import { useUiStore } from '../store/uiStore'
 
 const props = defineProps({
   /** available = 发现新版本；updated = 刚刚更新完 */
@@ -14,6 +15,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update', 'close', 'install'])
+const ui = useUiStore()
 
 const skipNext = ref(false)
 
@@ -48,6 +50,7 @@ function cancelDownload() {
   if (phase.value === 'downloading' && downloadId.value) {
     window.windowApi?.cancelUpdate?.(downloadId.value)
   }
+  ui.updateDownloading = false
   downloadId.value = null
   stopProgress()
 }
@@ -67,6 +70,8 @@ async function startDownload() {
   phase.value = 'downloading'
   received.value = 0
   total.value = props.asset.size || 0
+  ui.updateDownloading = true
+  ui.updateDownloadPercent = 0
   stopProgress()
   unsubscribe = window.windowApi?.onUpdateProgress?.((data) => {
     // 只处理当前这次下载，避免旧任务的事件串进来
@@ -74,6 +79,9 @@ async function startDownload() {
     if (data.phase === 'progress') {
       received.value = data.received || 0
       if (data.total) total.value = data.total
+      ui.updateDownloadPercent = total.value
+        ? Math.min(100, Math.round((received.value / total.value) * 100))
+        : 0
     } else if (data.phase === 'done') {
       phase.value = 'done'
       downloadId.value = null
@@ -82,11 +90,14 @@ async function startDownload() {
         total.value = data.total
         received.value = data.total
       }
+      ui.updateDownloading = false
+      ui.updateDownloadPercent = 100
       stopProgress()
     } else if (data.phase === 'error') {
       phase.value = 'error'
       downloadId.value = null
       errorText.value = data.error || '下载失败'
+      ui.updateDownloading = false
       stopProgress()
     }
   })
@@ -97,6 +108,7 @@ async function startDownload() {
   } else {
     phase.value = 'error'
     errorText.value = res?.error || '下载失败'
+    ui.updateDownloading = false
     stopProgress()
   }
 }
@@ -111,6 +123,7 @@ function openPage() {
 
 onBeforeUnmount(() => {
   if (phase.value === 'downloading') cancelDownload()
+  ui.updateDownloading = false
   stopProgress()
 })
 
@@ -126,7 +139,7 @@ const subtitle = computed(() =>
 
 <template>
   <Transition name="un">
-    <aside class="un" role="dialog" aria-live="polite">
+    <aside class="un hb-acrylic" role="dialog" aria-live="polite">
       <header class="un__head">
         <span class="un__cap hb-mono">UPDATE / 更新</span>
         <button class="un__x" aria-label="关闭" @click="closeNotice()">×</button>
@@ -185,6 +198,11 @@ const subtitle = computed(() =>
 </template>
 
 <style scoped lang="scss">
+/* 无论毛玻璃透明度设置如何，更新提示面板都固定 85% 不透明 */
+.un.hb-acrylic {
+  background: var(--glass-fixed-85) !important;
+}
+
 .un {
   position: fixed;
   right: 22px;
@@ -193,7 +211,6 @@ const subtitle = computed(() =>
   width: 380px;
   max-width: calc(100vw - 44px);
   padding: 16px 18px 14px;
-  background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.12);
   color: var(--ink);

@@ -6,6 +6,7 @@ import { useUserStore } from '../store/userStore'
 import { useDownloadStore } from '../store/downloadStore'
 import { useLocalStore } from '../store/localStore'
 import { useUiStore } from '../store/uiStore'
+import { useMvStore } from '../store/mvStore'
 import { getUserSubAlbum, getUserSubMV } from '../api/album'
 import { getUserSubArtists } from '../api/artist'
 import { playList } from '../utils/player'
@@ -24,6 +25,7 @@ const user = useUserStore()
 const downloads = useDownloadStore()
 const local = useLocalStore()
 const ui = useUiStore()
+const mvStore = useMvStore()
 
 /**
  * 侧栏专属资料库页：和横板的「我的音乐」（/my，双栏 Library + 详情）
@@ -104,8 +106,7 @@ async function loadCollected() {
 }
 
 function openMv(mv) {
-  window.open(`https://music.163.com/mv?id=${mv.id}`, '_blank', 'noopener')
-  ui.toast('MV 已在浏览器中打开')
+  if (!mvStore.openMv({ id: mv.id, name: mv.name })) ui.toast('没有可播放的 MV')
 }
 
 /* ---------------- 下载 ---------------- */
@@ -332,19 +333,19 @@ onMounted(() => {
     <!-- 下载管理 -->
     <section v-else-if="tab === 'downloads'" class="library__section">
       <div class="dl-tiles">
-        <div class="dl-tile">
+        <div class="dl-tile hb-acrylic">
           <span class="dl-tile__num hb-mono">{{ downloads.doneCount }}</span>
           <span class="dl-tile__label hb-label">已完成</span>
         </div>
-        <div class="dl-tile" :class="{ 'is-accent': downloads.pendingCount }">
+        <div class="dl-tile hb-acrylic" :class="{ 'is-accent': downloads.pendingCount }">
           <span class="dl-tile__num hb-mono">{{ downloads.pendingCount }}</span>
           <span class="dl-tile__label hb-label">进行中</span>
         </div>
-        <div class="dl-tile" :class="{ 'is-danger': downloads.failedCount }">
+        <div class="dl-tile hb-acrylic" :class="{ 'is-danger': downloads.failedCount }">
           <span class="dl-tile__num hb-mono">{{ downloads.failedCount }}</span>
           <span class="dl-tile__label hb-label">失败</span>
         </div>
-        <div class="dl-tile dl-tile--wide">
+        <div class="dl-tile hb-acrylic dl-tile--wide">
           <span class="dl-tile__label hb-label">整体进度</span>
           <div class="dl-tile__track">
             <div class="dl-tile__fill" :style="{ width: `${downloads.overallPercent}%` }" />
@@ -544,18 +545,17 @@ onMounted(() => {
 .dl-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(220px, 1.6fr);
-  gap: 1px;
+  gap: 12px;
   margin-bottom: 18px;
-  background: var(--line);
-  border: 1px solid var(--line);
 }
 
 .dl-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px;
-  background: var(--surface);
+  border: 1px solid var(--line);
 
   &--wide {
     justify-content: center;

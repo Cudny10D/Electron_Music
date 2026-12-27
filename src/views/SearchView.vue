@@ -2,6 +2,7 @@
 import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSearchStore } from '../store/searchStore'
+import { useMvStore } from '../store/mvStore'
 import { playList } from '../utils/player'
 import SongTable from '../components/SongTable.vue'
 import CoverCard from '../components/CoverCard.vue'
@@ -9,16 +10,18 @@ import Icon from '../components/Icon.vue'
 
 const route = useRoute()
 const search = useSearchStore()
+const mvStore = useMvStore()
 
 const tabs = computed(() => [
   { key: 'songs', label: '单曲', count: search.songs.length },
   { key: 'playlists', label: '歌单', count: search.playlists.length },
   { key: 'artists', label: '歌手', count: search.artists.length },
-  { key: 'albums', label: '专辑', count: search.albums.length }
+  { key: 'albums', label: '专辑', count: search.albums.length },
+  { key: 'mvs', label: 'MV', count: search.mvs.length }
 ])
 
 const total = computed(
-  () => search.songs.length + search.playlists.length + search.artists.length + search.albums.length
+  () => search.songs.length + search.playlists.length + search.artists.length + search.albums.length + search.mvs.length
 )
 
 function run() {
@@ -28,6 +31,10 @@ function run() {
 
 function playSong(index) {
   playList(search.songs, index, { kind: 'search', name: search.keyword })
+}
+
+function openMv(item) {
+  mvStore.openMv({ id: item.id, name: item.name })
 }
 
 onMounted(run)
@@ -77,6 +84,29 @@ watch(() => route.query.keywords, run)
       <section v-else-if="search.tab === 'albums'" class="grid">
         <CoverCard v-for="(item, index) in search.albums" :key="item.id" :index="index" :item="item" kind="album" :subtitle="item.artist?.name" />
         <p v-if="!search.albums.length" class="empty">没有找到专辑</p>
+      </section>
+
+      <section v-else-if="search.tab === 'mvs'" class="pane">
+        <div v-if="search.mvs.length" class="mv-grid">
+          <button
+            v-for="item in search.mvs"
+            :key="item.id"
+            class="mv-card"
+            :title="item.name"
+            @click="openMv(item)"
+          >
+            <span class="mv-card__cover">
+              <img v-if="item.cover || item.imgurl" :src="`${item.cover || item.imgurl}?param=400y225`" loading="lazy" alt="" />
+              <span v-else class="mv-card__ph"><Icon name="video" :size="26" /></span>
+              <span class="mv-card__play"><Icon name="play" :size="16" /></span>
+            </span>
+            <span class="mv-card__name hb-clamp-1">{{ item.name }}</span>
+            <span class="mv-card__sub hb-clamp-1">
+              {{ (item.artists || []).map((a) => a.name).join(' / ') || item.artistName || 'MV' }}
+            </span>
+          </button>
+        </div>
+        <p v-else class="empty">没有找到 MV</p>
       </section>
 
       <section v-else class="artists">
@@ -229,5 +259,79 @@ watch(() => route.query.keywords, run)
 /* 让 hb-frame 的角标在圆形头像上收一点 */
 .artist__avatar.hb-frame::after {
   inset: -5px;
+}
+
+.mv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.mv-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.mv-card__cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--track);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.mv-card__ph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+}
+
+.mv-card__play {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(4px);
+}
+
+.mv-card:hover .mv-card__play,
+.mv-card:focus-visible .mv-card__play {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mv-card__name {
+  margin-top: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mv-card__sub {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
 }
 </style>

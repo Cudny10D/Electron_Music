@@ -57,14 +57,13 @@ const title = computed(() => {
 <style scoped lang="scss">
 .queue {
   position: fixed;
-  top: var(--titlebar);
+  top: 0;
   right: 0;
   bottom: var(--player);
   width: 380px;
-  background: var(--panel-bg);
   border-left: 1px solid var(--line-strong);
   box-shadow: -24px 0 60px rgba(30, 26, 16, 0.1);
-  z-index: 60;
+  z-index: 100;
   display: flex;
   flex-direction: column;
 

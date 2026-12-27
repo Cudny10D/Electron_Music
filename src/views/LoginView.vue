@@ -101,7 +101,7 @@ onBeforeUnmount(stopPolling)
       <span class="login__foot hb-mono">ELECTRON / AUTH MODULE</span>
     </div>
 
-    <div class="card hb-frame">
+    <div class="card hb-frame hb-acrylic">
       <div class="card__head">
         <span class="hb-mono">{{ status.en }}</span>
         <span class="card__dot" :class="`is-${state}`" />
@@ -169,9 +169,6 @@ onBeforeUnmount(stopPolling)
 }
 
 .card {
-  background: var(--panel-bg);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--line-strong);
   padding: 22px;
   display: flex;

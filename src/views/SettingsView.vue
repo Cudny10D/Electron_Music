@@ -550,7 +550,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <div class="settings">
-    <header class="settings__head">
+    <header class="settings__head hb-acrylic">
       <div class="settings__brand">
         <h1 class="settings__title hb-display">设置</h1>
         <div class="settings__sub hb-mono">ELECTRON MUSIC / PREFERENCES · v{{ version }}</div>
@@ -581,7 +581,7 @@ onBeforeUnmount(() => observer?.disconnect())
           <Icon name="user" :size="12" /> 切换账号
         </button>
         <Transition name="profile-fade">
-          <div v-if="showAccounts" class="profile__list">
+          <div v-if="showAccounts" class="profile__list hb-acrylic">
             <div
               v-for="account in user.accounts"
               :key="account.userId"
@@ -615,7 +615,7 @@ onBeforeUnmount(() => observer?.disconnect())
     <p v-if="noMatch" class="settings__empty">没有匹配「{{ query }}」的设置项</p>
 
     <div class="settings__layout">
-      <aside class="nav">
+      <aside class="nav hb-acrylic">
         <div class="nav__cap hb-mono">SETTINGS / 设置</div>
         <button
           v-for="section in SECTIONS"
@@ -633,7 +633,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
       <div class="panels" ref="panelsRef">
         <!-- 01 外观 -->
-        <section id="sec-appearance" class="panel">
+        <section id="sec-appearance" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">外观</h2>
             <span class="hb-mono">APPEARANCE</span>
@@ -670,7 +670,7 @@ onBeforeUnmount(() => observer?.disconnect())
                   </button>
 
                   <Transition name="pop">
-                    <div v-if="accentOpen" class="accent__pop">
+                    <div v-if="accentOpen" class="accent__pop hb-acrylic">
                       <ColorPicker :model-value="settings.accent" @change="pickAccent" />
                     </div>
                   </Transition>
@@ -702,6 +702,25 @@ onBeforeUnmount(() => observer?.disconnect())
                 <button :class="{ 'is-active': settings.grid }" @click="commit({ grid: true })">网格纸</button>
                 <button :class="{ 'is-active': !settings.grid }" @click="commit({ grid: false })">纯色</button>
               </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
+              毛玻璃透明度
+              <span class="row__note">0% 完全透明，100% 接近实色；卡片、侧边栏、顶栏、底栏一起生效</span>
+            </div>
+            <div class="row__control">
+              <input
+                class="range"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                :value="settings.glassOpacity"
+                @input="settings.update({ glassOpacity: Number($event.target.value) })"
+              />
+              <span class="range__value hb-mono">{{ settings.glassOpacity }}%</span>
             </div>
           </div>
 
@@ -800,7 +819,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </section>
 
         <!-- 02 播放 -->
-        <section id="sec-playback" class="panel">
+        <section id="sec-playback" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">播放</h2>
             <span class="hb-mono">PLAYBACK</span>
@@ -929,7 +948,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </section>
 
         <!-- 03 歌词 -->
-        <section id="sec-lyric" class="panel">
+        <section id="sec-lyric" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">歌词</h2>
             <span class="hb-mono">LYRIC</span>
@@ -971,6 +990,25 @@ onBeforeUnmount(() => observer?.disconnect())
 
           <div class="row">
             <div class="row__label">
+              间奏等待时间
+              <span class="row__note">与下一句歌词间隔超过该秒数时显示间奏倒计时</span>
+            </div>
+            <div class="row__control">
+              <input
+                class="range"
+                type="range"
+                min="4"
+                max="30"
+                step="1"
+                :value="settings.lyricInterlude"
+                @input="settings.update({ lyricInterlude: Number($event.target.value) })"
+              />
+              <span class="range__value hb-mono">{{ settings.lyricInterlude }}s</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row__label">
               全屏显示歌词
               <span class="row__note">播放页右上角也能临时切换</span>
             </div>
@@ -998,7 +1036,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </section>
 
         <!-- 04 下载 -->
-        <section id="sec-download" class="panel">
+        <section id="sec-download" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">下载</h2>
             <span class="hb-mono">DOWNLOAD</span>
@@ -1082,7 +1120,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </section>
 
         <!-- 05 存储 -->
-        <section id="sec-storage" class="panel">
+        <section id="sec-storage" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">存储</h2>
             <span class="hb-mono">STORAGE</span>
@@ -1132,7 +1170,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </section>
 
         <!-- 06 快捷键 -->
-        <section id="sec-shortcuts" class="panel">
+        <section id="sec-shortcuts" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">快捷键</h2>
             <span class="hb-mono">SHORTCUTS</span>
@@ -1191,7 +1229,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </section>
 
         <!-- 06.5 工具 -->
-        <section id="sec-tools" class="panel">
+        <section id="sec-tools" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">工具</h2>
             <span class="hb-mono">TOOLS</span>
@@ -1239,7 +1277,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </section>
 
         <!-- 07 关于 -->
-        <section id="sec-about" class="panel">
+        <section id="sec-about" class="panel hb-acrylic">
           <div class="panel__head">
             <h2 class="panel__title">关于</h2>
             <span class="hb-mono">ABOUT</span>
@@ -1554,13 +1592,13 @@ onBeforeUnmount(() => observer?.disconnect())
   padding: 28px var(--gutter) 56px;
 
   &__head {
+    position: relative;
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
     gap: 24px;
     padding: 16px 20px;
     margin-bottom: 16px;
-    background: var(--panel-bg-strong, var(--panel-bg));
     border: 1px solid var(--line);
   }
 
@@ -1572,9 +1610,9 @@ onBeforeUnmount(() => observer?.disconnect())
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--line-strong);
-    background: var(--surface-2);
+    background: var(--field-bg);
     color: var(--muted);
-    transition: border-color 0.16s, color 0.16s, background 0.16s;
+    transition: border-color 0.16s, color 0.16s;
 
     &:focus-within {
       border-color: var(--ink);
@@ -1584,7 +1622,6 @@ onBeforeUnmount(() => observer?.disconnect())
     input {
       flex: 1;
       min-width: 0;
-      background: transparent;
       font-size: 12px;
       color: var(--ink);
 
@@ -1631,7 +1668,6 @@ onBeforeUnmount(() => observer?.disconnect())
   flex-direction: column;
   gap: 2px;
   padding: 14px 10px 12px;
-  background: var(--panel-bg-strong, var(--panel-bg));
   border: 1px solid var(--line);
 
   &__cap {
@@ -1688,9 +1724,7 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .panel {
-  background: var(--panel-bg-strong, var(--panel-bg));
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  position: relative;
   border: 1px solid var(--line);
   padding: 20px 24px 8px;
   margin-bottom: 16px;
@@ -1829,7 +1863,7 @@ onBeforeUnmount(() => observer?.disconnect())
   overflow: auto;
   border: 1px solid var(--line);
   padding: 12px 14px;
-  background: var(--surface);
+  background: var(--glass-panel);
   color: var(--ink-soft);
 }
 
@@ -1874,7 +1908,6 @@ onBeforeUnmount(() => observer?.disconnect())
   left: 0;
   z-index: 40;
   padding: 10px;
-  background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.1);
 }
@@ -2368,9 +2401,8 @@ onBeforeUnmount(() => observer?.disconnect())
   align-items: center;
   gap: 18px;
   padding: 16px 20px;
-  margin-bottom: 16px;
-  background: var(--panel-bg-strong, var(--panel-bg));
-  border: 1px solid var(--line);
+  margin-bottom: 24px;
+  border-radius: 4px;
 }
 
 .profile__avatar {
@@ -2432,10 +2464,8 @@ onBeforeUnmount(() => observer?.disconnect())
   z-index: 60;
   width: 224px;
   padding: 6px;
-  border: 1px solid var(--line-strong);
-  background: var(--paper);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--line);
+  border-radius: 4px;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.2);
 }
 
@@ -2444,6 +2474,7 @@ onBeforeUnmount(() => observer?.disconnect())
   align-items: center;
   gap: 9px;
   padding: 6px;
+  border-radius: 3px;
   cursor: pointer;
   color: var(--ink-soft);
   transition: background 0.15s, color 0.15s;
@@ -2466,6 +2497,7 @@ onBeforeUnmount(() => observer?.disconnect())
   width: 18px;
   height: 18px;
   border: 0;
+  border-radius: 3px;
   background: transparent;
   color: var(--faint);
   font-size: 14px;

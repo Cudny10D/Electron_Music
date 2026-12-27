@@ -191,13 +191,13 @@ function goLogin() {
 }
 
 .ap {
+  position: relative;
   width: min(440px, calc(100vw - 80px));
   max-height: calc(100vh - 120px);
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 20px 22px 16px;
-  background: var(--panel-bg);
   border: 1px solid var(--line-strong);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.32);
 

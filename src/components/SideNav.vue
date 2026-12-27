@@ -81,7 +81,7 @@ watch(
 </script>
 
 <template>
-  <aside class="side">
+  <aside class="side hb-acrylic">
     <!-- 左上角品牌：与横板同一套字标（hb-wordmark），修掉旧版 512 方图缩成一条线的 bug -->
     <button class="side__brand" title="回到推荐" @click="router.push('/')">
       <img class="side__icon" :src="brandIcon" alt="" />
@@ -246,9 +246,9 @@ watch(
   flex: none;
   display: flex;
   flex-direction: column;
+  position: relative;
   padding: 0 0 14px;
   border-right: 1px solid var(--line);
-  background: var(--surface);
   overflow: hidden;
   animation: side-panel-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -257,12 +257,10 @@ watch(
   from {
     opacity: 0;
     transform: translateX(-12px);
-    filter: blur(4px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: blur(0);
   }
 }
 

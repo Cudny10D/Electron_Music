@@ -9,6 +9,11 @@ export const useUiStore = defineStore('uiStore', {
     layout: 'side',
     toasts: [],
     nowPlayingOpen: false,
+    // 从底栏浮窗点「评论」时：打开全屏播放器并同时展开评论侧栏
+    nowPlayingCommentRequest: false,
+    // 应用更新安装包下载进度（右下角下载悬浮球读取）
+    updateDownloading: false,
+    updateDownloadPercent: 0,
     queueOpen: false,
     downloadsOpen: false,
     // 全局「添加到歌单」弹窗：歌曲行 / 全屏播放器 / 底栏三处共用同一个入口
@@ -50,6 +55,15 @@ export const useUiStore = defineStore('uiStore', {
     },
     toggleNowPlaying(open) {
       this.nowPlayingOpen = open === undefined ? !this.nowPlayingOpen : open
+    },
+    openNowPlayingComments() {
+      this.nowPlayingOpen = true
+      this.nowPlayingCommentRequest = true
+    },
+    consumeNowPlayingCommentRequest() {
+      const pending = this.nowPlayingCommentRequest
+      this.nowPlayingCommentRequest = false
+      return pending
     },
     toggleQueue(open) {
       this.queueOpen = open === undefined ? !this.queueOpen : open
