@@ -21,7 +21,7 @@ export default defineConfig({
       ignored: (p) => {
         const s = String(p).split('\\').join('/')
         if (s.indexOf('.tmpdir') >= 0) return true
-        return ['/.run-profile', '/.shot-profile', '/.probe', '/shots/', '/dist/', '/release/']
+        return ['/.run-profile', '/.shot-profile', '/.probe', '/.build-tmp', '/shots/', '/dist/', '/release/']
           .some((frag) => s.indexOf(frag) >= 0)
       }
     }
