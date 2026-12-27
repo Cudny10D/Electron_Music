@@ -41,7 +41,9 @@ def main():
         time.sleep(0.5)
     if not tabs:
         raise SystemExit("连不上调试端口，确认实例带 --remote-debugging-port=9222 启动")
-    page = [t for t in tabs if t.get("type") == "page"][0]
+    # 桌面歌词也是一个 page target，优先选开发主窗口，避免截到歌词浮窗
+    pages = [t for t in tabs if t.get("type") == "page"]
+    page = next((t for t in pages if "localhost:5273" in (t.get("url") or "")), pages[0])
     ws = cdpmod.WS(page["webSocketDebuggerUrl"])
     ws.call("Page.enable")
     ws.call("Runtime.enable")
